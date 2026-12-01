@@ -160,6 +160,11 @@ table.lines td.num, table.lines th.num { white-space: nowrap; }
 table.lines.auto th { white-space: nowrap; }
 .summary table.lines.auto .summary-compact { width: 105px; min-width: 100px; }
 .summary table.lines.auto th.summary-compact { white-space: normal; }
+.summary td.schedule-changes { min-width: 260px; text-align: left; }
+.schedule-change { margin-bottom: 6px; }
+.zoom-control { display: inline-flex; align-items: center; gap: 4px; }
+.zoom-control .btn { padding: 7px 12px; min-width: 40px; }
+.zoom-control .zoom-value { min-width: 64px; font-variant-numeric: tabular-nums; }
 table.lines { table-layout: fixed; min-width: 640px; }
 table.lines th, table.lines td { border-right: 1px solid var(--border); vertical-align: middle; }
 table.lines th:last-child, table.lines td:last-child { border-right: 0; }
@@ -302,5 +307,44 @@ table.lines tbody tr:nth-child(even) td { background: #fafbfc; }
   body, :root { background: #fff; }
   .app { padding: 0; max-width: none; }
   .card { border: 0; box-shadow: none; }
+
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .monthly-zoom { zoom: 1 !important; }
+  body { color: #000; }
+  .sub, .muted { color: #333; }
+  .table-wrap { overflow: visible; }
+
+  /* Récapitulatif : une page A4 paysage, tableaux lisibles */
+  .print-overview { page: overview; }
+  .print-overview h2.section-title { font-size: 15px; margin: 14px 0 6px; break-after: avoid; }
+  .print-overview table { width: 100%; font-size: 11px; }
+  .print-overview th, .print-overview td { padding: 4px 6px; border: 1px solid #444; color: #000; }
+  .print-overview th { font-size: 9.5px; font-weight: 700; background: #e8edf2; letter-spacing: 0; }
+  .print-overview .sub { font-size: 9.5px; }
+  .print-overview table.lines tbody tr:nth-child(even) td { background: transparent; }
+  .print-overview tr { break-inside: avoid; }
+  .summary .summary-compact { width: auto; min-width: 0; }
+
+  /* Fiche individuelle : une page A4 portrait */
+  .sheet { page: sheetpage; font-size: 11px; break-inside: avoid; }
+  .sheet h2 { font-size: 17px; }
+  .sheet h3 { font-size: 11px; color: #000; margin: 9px 0 4px; break-after: avoid; }
+  .sheet-head { margin-bottom: 6px; }
+  .sheet table { font-size: 10.5px; }
+  .sheet th, .sheet td { padding: 3px 6px; border: 1px solid #444; color: #000; }
+  .sheet th { font-size: 9.5px; font-weight: 700; background: #e8edf2; letter-spacing: 0; }
+  .sheet table.lines tbody tr:nth-child(even) td { background: transparent; }
+  .sheet .kpis { margin-top: 8px; gap: 8px; }
+  .sheet .kpi { padding: 6px 10px; border-color: #444; }
+  .sheet .kpi span { font-size: 10.5px; color: #000; }
+  .sheet .kpi strong { font-size: 16px; }
+  .sheet .facts { margin: 6px 0 0; }
+  .sheet .breakdown { grid-template-columns: repeat(3, 1fr); gap: 0 18px; }
+  .sheet .breakdown div { padding: 2px 0; border-color: #444; }
+  .sheet .dated li { padding: 3px 0; border-color: #777; }
+  .sheet .late-balance { margin-top: 6px; padding: 6px 10px; font-size: 11px; }
 }
+
+@page overview { size: A4 landscape; margin: 8mm; }
+@page sheetpage { size: A4 portrait; margin: 8mm; }
 

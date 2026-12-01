@@ -3,7 +3,7 @@ import type { AppState } from '../types'
 import { emptyState, uid } from './ops'
 import { plain, schedulePatches } from './schedules'
 import { diffRows, hasChanges, toRows, type Rows } from './dbMapping'
-import { applyChanges, loadState } from './remote'
+import { applyChanges, loadRole, loadState, type Role } from './remote'
 
 const SAVE_DELAY_MS = 400
 const RETRY_DELAY_MS = 10_000
@@ -189,6 +189,8 @@ export type LoadStatus = { phase: 'loading' } | { phase: 'error'; message: strin
 export function useRemoteState() {
   const [state, setStateRaw] = useState<AppState | null>(null)
   const [load, setLoad] = useState<LoadStatus>({ phase: 'loading' })
+  const [role, setRole] = useState<Role>('owner')
+  const readOnly = role !== 'owner'
   const [save, setSave] = useState<SaveStatus>('saved')
   const [attempt, setAttempt] = useState(0)
   const synced = useRef<Rows | null>(null)
@@ -198,12 +200,14 @@ export function useRemoteState() {
 
   useEffect(() => {
     let cancelled = false
-    loadState()
-      .then((loaded) => {
+    loadRole()
+      .then(async (loadedRole) => [loadedRole, await loadState()] as const)
+      .then(([loadedRole, loaded]) => {
         if (cancelled) return
         synced.current = toRows(loaded)
-        // Les correctifs ponctuels éventuels sont enregistrés par la synchronisation habituelle.
-        setStateRaw(applyPatches(loaded))
+        setRole(loadedRole)
+        // Les correctifs ponctuels éventuels sont enregistrés par la synchronisation habituelle (propriétaire uniquement).
+        setStateRaw(loadedRole === 'owner' ? applyPatches(loaded) : loaded)
         setLoad({ phase: 'ready' })
       })
       .catch((error: unknown) => {
@@ -251,11 +255,11 @@ export function useRemoteState() {
   }, [])
 
   useEffect(() => {
-    if (!state || load.phase !== 'ready') return
+    if (!state || load.phase !== 'ready' || readOnly) return
     latest.current = state
     const timer = window.setTimeout(() => void flush(), SAVE_DELAY_MS)
     return () => window.clearTimeout(timer)
-  }, [state, load.phase, flush])
+  }, [state, load.phase, readOnly, flush])
 
   useEffect(() => {
     if (save !== 'error') return
@@ -273,16 +277,20 @@ export function useRemoteState() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [])
 
-  const setState = useCallback<Dispatch<SetStateAction<AppState>>>((action) => {
-    setStateRaw((previous) =>
-      previous ? (typeof action === 'function' ? action(previous) : action) : previous,
-    )
-  }, [])
+  const setState = useCallback<Dispatch<SetStateAction<AppState>>>(
+    (action) => {
+      if (readOnly) return
+      setStateRaw((previous) =>
+        previous ? (typeof action === 'function' ? action(previous) : action) : previous,
+      )
+    },
+    [readOnly],
+  )
 
   const retryLoad = useCallback(() => {
     setLoad({ phase: 'loading' })
     setAttempt((n) => n + 1)
   }, [])
 
-  return { state, setState, load, save, retryLoad, retrySave: flush }
+  return { state, setState, load, save, role, retryLoad, retrySave: flush }
 }

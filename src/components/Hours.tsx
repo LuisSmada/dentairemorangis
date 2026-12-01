@@ -22,7 +22,7 @@ import { IconPlus, WeekNav } from './ui'
 import { tr, locale } from '../i18n'
 import { orderedAssistants } from '../lib/order'
 
-export function Hours({ state, update }: { state: AppState; update: Update }) {
+export function Hours({ state, update, readOnly = false }: { state: AppState; update: Update; readOnly?: boolean }) {
   const [monday, setMonday] = useState(() => mondayOf(today()))
   const [adding, setAdding] = useState<{ assistantId?: string; date?: string; type?: IncidentType } | null>(null)
 
@@ -46,17 +46,21 @@ export function Hours({ state, update }: { state: AppState; update: Update }) {
       <div className="toolbar">
         <WeekNav monday={monday} onChange={setMonday} />
         <div className="spacer" />
-        <button
-          type="button"
-          className="btn"
-          disabled={state.assistants.length === 0}
-          onClick={() => setAdding({ type: 'extra' })}
-        >
-          {tr('+ Heures en plus')}
-        </button>
-        <button type="button" className="btn" disabled={state.assistants.length === 0} onClick={() => setAdding({})}>
-          {tr('+ Incident')}
-        </button>
+        {!readOnly && (
+          <>
+            <button
+              type="button"
+              className="btn"
+              disabled={state.assistants.length === 0}
+              onClick={() => setAdding({ type: 'extra' })}
+            >
+              {tr('+ Heures en plus')}
+            </button>
+            <button type="button" className="btn" disabled={state.assistants.length === 0} onClick={() => setAdding({})}>
+              {tr('+ Incident')}
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="btn"
@@ -159,14 +163,16 @@ export function Hours({ state, update }: { state: AppState; update: Update }) {
                                 {inc.minutes != null && !timeRange(inc.absenceStartTime, inc.absenceEndTime) && ` ${fmtMin(inc.minutes)}`}
                               </span>
                             ))}
-                            <button
-                              type="button"
-                              className="add-cell"
-                              aria-label={tr('Ajouter un incident à {name}', { name: a.name })}
-                              onClick={() => setAdding({ assistantId: a.id, date })}
-                            >
-                              <IconPlus />
-                            </button>
+                            {!readOnly && (
+                              <button
+                                type="button"
+                                className="add-cell"
+                                aria-label={tr('Ajouter un incident à {name}', { name: a.name })}
+                                onClick={() => setAdding({ assistantId: a.id, date })}
+                              >
+                                <IconPlus />
+                              </button>
+                            )}
                           </td>
                         )
                       })}
@@ -216,7 +222,7 @@ export function Hours({ state, update }: { state: AppState; update: Update }) {
                   <th>{tr('Prévues')}</th>
                   <th>{tr('Réalisées')}</th>
                   <th>{tr('Férié')}</th>
-                  <th>{tr('CP')}</th>
+                  <th>{tr('Congés payés')}</th>
                   <th>{tr('Sans solde')}</th>
                   <th>{tr('Arrêt maladie')}</th>
                   <th>{tr('Absence')}</th>

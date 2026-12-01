@@ -32,6 +32,18 @@ async function fetchAll(table: string, key: readonly string[]): Promise<Row[]> {
   }
 }
 
+export type Role = 'owner' | 'accountant' | 'none'
+
+/** Rôle du compte connecté. Si la fonction SQL n'est pas installée, le comportement d'origine (propriétaire) est conservé. */
+export async function loadRole(): Promise<Role> {
+  const { data, error } = await db().rpc('app_role')
+  if (error) {
+    console.warn('app_role unavailable', error.message)
+    return 'owner'
+  }
+  return data === 'accountant' || data === 'none' ? data : 'owner'
+}
+
 export async function loadState(): Promise<AppState> {
   const entries = await Promise.all(TABLES.map(async (t) => [t.name, await fetchAll(t.name, t.key)] as const))
   return fromRows(Object.fromEntries(entries))

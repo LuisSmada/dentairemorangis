@@ -2,23 +2,26 @@ import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { AppState, Update } from '../types'
 import { INCIDENT_META, SCHOOL_HOURS_TEXT, STATUS_LABEL, WEEKDAYS, assistantColor, personRoleLabel } from '../lib/meta'
-import { download } from '../lib/export'
-import { formatShort, fromIso, today } from '../lib/dates'
+import { download, downloadBlob } from '../lib/export'
+import { formatCompact, formatShort, fromIso, today } from '../lib/dates'
 import { fmtMin, fmtOrDash, timeRange } from '../lib/time'
 import {
   deltaText,
   formatMonthlyHours,
   individualSheetCsv,
-  monthCsv,
   monthEmailBody,
   monthSheets,
+  moreOrLessText,
+  presenceLabel,
   shiftMonth,
   sheetsLog,
   spanText,
-  summaryDates,
+  summaryEntries,
   type Sheet,
   type SummaryDateKind,
   type WeekDifference,
+  weekDiffLabel,
+  weekLabel,
 } from '../lib/monthly'
 import { LogTable } from './Log'
 import { tr, locale } from '../i18n'
@@ -36,22 +39,63 @@ const absenceLabel = (type: 'vacation' | 'unpaid' | 'sick' | 'absence') =>
 
 const tone = (m: number) => (m > 0 ? 'pos' : m < 0 ? 'neg' : '')
 
-const weekDifferenceText = (week: WeekDifference) =>
-  `${formatShort(week.from)} – ${formatShort(week.to)} : ${week.diff > 0 ? '+' : ''}${fmtMin(week.diff)}`
+const WEEKS_NOTE =
+  "Les semaines (S1, S2…) vont du lundi au vendredi, limitées aux jours du mois affiché. Chaque semaine est comparée au contrat de ces jours, congés payés et jours fériés inclus ; « OK » signifie aucun écart. Les jours futurs restent prévisionnels. Les samedis et dimanches travaillés ne comptent que dans l'écart mensuel, calculé sur la référence mensuelle du contrat : la somme des semaines peut donc différer de l'écart mensuel."
+
+const weekDifferenceText = (week: WeekDifference) => `${weekLabel(week)} : ${weekDiffLabel(week.diff)}`
+
+const ZOOM_KEY = 'monthly-zoom'
+const ZOOM_MIN = 50
+const ZOOM_MAX = 200
+const ZOOM_STEP = 10
 
 function SummaryIncidentCell({ sheet, kind, minutes }: { sheet: Sheet; kind: SummaryDateKind; minutes: number }) {
-  const dates = summaryDates(sheet, kind)
+  const entries = summaryEntries(sheet, kind)
   return (
     <td className="num">
       {fmtOrDash(minutes)}
-      {dates.map((date) => <div className="sub" key={date}>{formatShort(date)}</div>)}
+      {entries.map((e) => (
+        <div className="sub" key={e.date}>{formatShort(e.date)}{e.minutes !== null && ` · ${fmtMin(e.minutes)}`}</div>
+      ))}
     </td>
   )
 }
 
-export function Monthly({ state, update }: { state: AppState; update: Update }) {
+function ScheduleChangesCell({ sheet }: { sheet: Sheet }) {
+  return (
+    <td className="schedule-changes">
+      {sheet.scheduleDifferences.length === 0 ? '–' : sheet.scheduleDifferences.map((day) => (
+        <div key={day.date} className="schedule-change">
+          <strong className={tone(day.diff)}>J-{formatShort(day.date)} : {moreOrLessText(day.diff)}</strong>
+          <div className="sub">
+            {presenceLabel(day)} · {day.lateMinutes > 0
+              ? tr('Retard de {duree}', { duree: fmtMin(day.lateMinutes) })
+              : tr('Prévu {prevu} ({prevuHeures}) · Comptabilisé {fait} ({faitHeures})', {
+                  prevu: day.fixed,
+                  prevuHeures: fmtMin(day.fixedMinutes),
+                  fait: day.actual,
+                  faitHeures: fmtMin(day.paidMinutes),
+                })}
+          </div>
+        </div>
+      ))}
+    </td>
+  )
+}
+
+export function Monthly({ state, update, readOnly = false }: { state: AppState; update: Update; readOnly?: boolean }) {
   const [month, setMonth] = useState(() => today().slice(0, 7))
+  const [zoom, setZoom] = useState(() => {
+    const saved = Number(localStorage.getItem(ZOOM_KEY))
+    return saved >= ZOOM_MIN && saved <= ZOOM_MAX ? saved : 100
+  })
+  const changeZoom = (value: number) => {
+    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value))
+    setZoom(next)
+    localStorage.setItem(ZOOM_KEY, String(next))
+  }
   const [includeDetail, setIncludeDetail] = useState(false)
+  const [excelBusy, setExcelBusy] = useState(false)
   const [excluded, setExcluded] = useState<string[]>([])
   const [printingPerson, setPrintingPerson] = useState<string | null>(null)
   useEffect(() => {
@@ -60,7 +104,7 @@ export function Monthly({ state, update }: { state: AppState; update: Update }) 
     return () => window.removeEventListener('afterprint', resetPrint)
   }, [])
   const sheets = monthSheets(state, month)
-  // Fiches individuelles incluses dans l'impression / le CSV (aucune par défaut)
+  // Fiches individuelles incluses dans l'impression (aucune par défaut)
   const detailSheets = includeDetail ? sheets.filter((s) => !excluded.includes(s.person.id)) : []
   const navigoNames = sheets.filter((s) => s.person.navigoPass).map((s) => s.person.name)
   const monthLabel = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1).toLocaleDateString(locale(), {
@@ -68,6 +112,19 @@ export function Monthly({ state, update }: { state: AppState; update: Update }) 
     year: 'numeric',
   })
   const email = state.accountantEmail ?? ''
+
+  const exportExcel = async () => {
+    setExcelBusy(true)
+    try {
+      const { makeMonthlyExcel } = await import('../lib/monthlyExcel')
+      downloadBlob(`heures-${month}.xlsx`, await makeMonthlyExcel(sheets, monthLabel))
+    } catch (error) {
+      console.error('Monthly Excel export failed', error)
+      alert(tr('Impossible de créer le fichier Excel. Réessayez.'))
+    } finally {
+      setExcelBusy(false)
+    }
+  }
 
   const sendEmail = () => {
     const subject = tr('Heures de {mois} · cabinet dentaire', { mois: monthLabel })
@@ -96,24 +153,39 @@ export function Monthly({ state, update }: { state: AppState; update: Update }) 
           </button>
         </div>
         <div className="spacer" />
-        <input
-          type="email"
-          className="email-input"
-          placeholder={tr('E-mail de la comptable')}
-          aria-label={tr('E-mail de la comptable')}
-          value={email}
-          onChange={(e) => update((s) => ({ ...s, accountantEmail: e.target.value }))}
-        />
-        <button type="button" className="btn" disabled={sheets.length === 0} onClick={sendEmail}>
-          {tr("Préparer l'e-mail")}
-        </button>
+        <div className="zoom-control no-print" role="group" aria-label={tr('Zoom')}>
+          <button type="button" className="btn" aria-label={tr('Réduire')} disabled={zoom <= ZOOM_MIN} onClick={() => changeZoom(zoom - ZOOM_STEP)}>
+            −
+          </button>
+          <button type="button" className="btn zoom-value" title={tr('Rétablir le zoom')} onClick={() => changeZoom(100)}>
+            {zoom} %
+          </button>
+          <button type="button" className="btn" aria-label={tr('Agrandir')} disabled={zoom >= ZOOM_MAX} onClick={() => changeZoom(zoom + ZOOM_STEP)}>
+            +
+          </button>
+        </div>
+        {!readOnly && (
+          <>
+            <input
+              type="email"
+              className="email-input"
+              placeholder={tr('E-mail de la comptable')}
+              aria-label={tr('E-mail de la comptable')}
+              value={email}
+              onChange={(e) => update((s) => ({ ...s, accountantEmail: e.target.value }))}
+            />
+            <button type="button" className="btn" disabled={sheets.length === 0} onClick={sendEmail}>
+              {tr("Préparer l'e-mail")}
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="btn"
-          disabled={sheets.length === 0}
-          onClick={() => download(`heures-${month}.csv`, monthCsv(sheets, detailSheets), 'text/csv')}
+          disabled={sheets.length === 0 || excelBusy}
+          onClick={() => void exportExcel()}
         >
-          {tr('Télécharger le CSV')}
+          {excelBusy ? tr('Création du fichier…') : tr('Télécharger en Excel')}
         </button>
         <button type="button" className="btn primary" disabled={sheets.length === 0} onClick={() => {
           flushSync(() => setPrintingPerson(null))
@@ -126,7 +198,7 @@ export function Monthly({ state, update }: { state: AppState; update: Update }) 
       <div className="download-options">
         <label className="check">
           <input type="checkbox" checked={includeDetail} onChange={(e) => setIncludeDetail(e.target.checked)} />
-          {tr("Inclure la fiche détaillée de chaque personne dans l'impression et le CSV")}
+          {tr("Inclure la fiche détaillée de chaque personne dans l'impression")}
         </label>
         {includeDetail && (
           <div className="chips">
@@ -151,7 +223,7 @@ export function Monthly({ state, update }: { state: AppState; update: Update }) 
 
       <p className="note">
         {tr(
-          "« Préparer l'e-mail » ouvre votre messagerie avec le récapitulatif déjà rédigé ; joignez le PDF (Imprimer → Enregistrer en PDF) ou le CSV. Par défaut, seuls le récapitulatif et le suivi détaillé sont téléchargés.",
+          "« Préparer l'e-mail » ouvre votre messagerie avec le récapitulatif déjà rédigé ; joignez le PDF (Imprimer → Enregistrer en PDF) ou le fichier Excel du récapitulatif.",
         )}
       </p>
       <p className="note">{tr('Chaque fiche individuelle peut être téléchargée ou imprimée séparément, sans le suivi général.')}</p>
@@ -159,8 +231,8 @@ export function Monthly({ state, update }: { state: AppState; update: Update }) 
       {sheets.length === 0 ? (
         <p className="empty">{tr('Aucune personne sous contrat ce mois-ci.')}</p>
       ) : (
-        <>
-          <div className={printingPerson ? 'no-print' : undefined}>
+        <div className="monthly-zoom" style={{ zoom: zoom / 100 }}>
+          <div className={printingPerson ? 'no-print' : 'print-overview'}>
           <div className="print-title">
             <h1 className="cap">{tr('Heures de {mois}', { mois: monthLabel })}</h1>
           </div>
@@ -174,10 +246,8 @@ export function Monthly({ state, update }: { state: AppState; update: Update }) 
                   <th className="summary-compact">{tr('Début du contrat')}</th>
                   <th className="summary-compact">{tr('Fin du contrat')}</th>
                   <th>{tr('Pass Navigo')}</th>
-                  <th>{tr('Contrat du mois')}</th>
-                  <th>{tr('Réalisées')}</th>
                   <th>{tr('Fériés')}</th>
-                  <th>{tr('CP')}</th>
+                  <th>{tr('Congés payés')}</th>
                   <th>{tr('Sans solde')}</th>
                   <th>{tr('Arrêt maladie')}</th>
                   <th>{tr('Absences')}</th>
@@ -186,6 +256,7 @@ export function Monthly({ state, update }: { state: AppState; update: Update }) 
                   <th>{tr('Récup.')}</th>
                   <th>{tr('Heures en plus')}</th>
                   <th>{tr('Écart')}</th>
+                  <th>{tr("Changements d'horaires")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -201,8 +272,6 @@ export function Monthly({ state, update }: { state: AppState; update: Update }) 
                     <td className="summary-compact">{formatShort(s.person.contractStart)}</td>
                     <td className="summary-compact">{s.person.contractEnd ? formatShort(s.person.contractEnd) : tr('Non renseignée')}</td>
                     <td className={`num ${s.person.navigoPass ? 'strong' : ''}`}>{s.person.navigoPass ? tr('Oui') : tr('Non')}</td>
-                    <td className="num">{formatMonthlyHours(s.contractMinutes)}</td>
-                    <td className="num strong">{fmtMin(s.totals.worked)}</td>
                     <SummaryIncidentCell sheet={s} kind="holiday" minutes={s.totals.festivo} />
                     <SummaryIncidentCell sheet={s} kind="vacation" minutes={s.totals.vacation} />
                     <SummaryIncidentCell sheet={s} kind="unpaid" minutes={s.totals.unpaid} />
@@ -218,19 +287,21 @@ export function Monthly({ state, update }: { state: AppState; update: Update }) 
                         <div key={week.from} className={`sub ${tone(week.diff)}`}>{weekDifferenceText(week)}</div>
                       ))}
                     </td>
+                    <ScheduleChangesCell sheet={s} />
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <p className="note">{tr("Les dates indiquent les événements enregistrés, même lorsqu'aucune heure n'est décomptée.")}</p>
-          <p className="note">{tr("Les écarts hebdomadaires comparent chaque semaine, limitée aux jours du mois affiché, au contrat calculé au prorata de ces jours, en incluant les congés payés et jours fériés. Les jours futurs restent prévisionnels. Leur somme peut différer de l'écart mensuel, calculé sur la référence mensuelle du contrat.")}</p>
+          <p className="note">{tr("Changements d'horaires : pour chaque jour où l'horaire réel diffère de l'horaire habituel, le tableau indique si la personne était présente ou absente, les heures prévues, les heures comptabilisées (travail, jours fériés et congés payés compris ; absences et retards déduits) et la différence en heures en plus ou en moins.")}</p>
+          <p className="note">{tr(WEEKS_NOTE)}</p>
           <p className="note navigo-note">
             <strong>{tr('Pass Navigo :')}</strong> {navigoNames.length ? navigoNames.join(', ') : tr('personne')}
           </p>
           <p className="note">
             <strong>{tr('Contrat du mois')}</strong>{' '}
-            {tr('= 173,34 h × heures hebdomadaires ÷ 40 ; mois incomplet : prorata des jours ouvrés. Estimation à vérifier avec la comptable.')} <strong>{tr('Écart')}</strong>{' '}
+            {tr('= somme des contrats de chaque semaine du mois (heures par semaine du contrat de la personne × jours ouvrés ÷ 5, du lundi au vendredi). Estimation à vérifier avec la comptable.')} <strong>{tr('Écart')}</strong>{' '}
             {tr(
               "= réalisées + fériés + congés payés − contrat : un écart positif correspond à des heures en plus, un écart négatif à des heures en moins (l'arrêt maladie, le congé sans solde et les absences sont déduits).",
             )}
@@ -253,7 +324,7 @@ export function Monthly({ state, update }: { state: AppState; update: Update }) 
               }}
             />
           ))}
-        </>
+        </div>
       )}
     </section>
   )
@@ -356,14 +427,68 @@ function SheetCard({
         <ul className="dated">
           {s.weeks.map((week) => (
             <li key={week.from}>
-              <span className="when">{formatShort(week.from)}</span>
-              <span>{tr('Semaine jusqu’au {date}', { date: formatShort(week.to) })}</span>
-              <strong className={`num ${tone(week.diff)}`}>{week.diff > 0 ? '+' : ''}{fmtMin(week.diff)}</strong>
+              <span className="when">S{week.n}</span>
+              <span>{formatCompact(week.from)} – {formatCompact(week.to)}</span>
+              <strong className={`num ${tone(week.diff)}`}>{weekDiffLabel(week.diff)}</strong>
             </li>
           ))}
         </ul>
       )}
-      <p className="note">{tr("Les écarts hebdomadaires comparent chaque semaine, limitée aux jours du mois affiché, au contrat calculé au prorata de ces jours, en incluant les congés payés et jours fériés. Les jours futurs restent prévisionnels. Leur somme peut différer de l'écart mensuel, calculé sur la référence mensuelle du contrat.")}</p>
+      <p className="note">{tr(WEEKS_NOTE)}</p>
+
+      <h3>{tr("Changements d'horaires par rapport à l'horaire habituel")}</h3>
+      <p className="note">{tr("Pour chaque jour où l'horaire réel diffère de l'horaire habituel (horaire fixe actuel, pauses déduites) : présence, heures prévues, heures comptabilisées et différence. Les heures comptabilisées incluent le travail, les jours fériés et les congés payés ; les absences et retards sont déduits. Les jours futurs sont prévisionnels. Si l'horaire habituel a changé, les jours passés sont comparés à l'horaire habituel actuel.")}</p>
+      {s.scheduleDifferences.length === 0 ? (
+        <p className="muted">{tr("Aucun changement par rapport à l'horaire habituel.")}</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="inner lines auto">
+            <thead>
+              <tr>
+                <th>{tr('Date')}</th>
+                <th>{tr('Présence')}</th>
+                <th>{tr('Horaire prévu')}</th>
+                <th>{tr('Heures prévues')}</th>
+                <th>{tr('Horaire réalisé')}</th>
+                <th>{tr('Heures comptabilisées')}</th>
+                <th>{tr('Différence')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.scheduleDifferences.map((day) => (
+                <tr key={day.date}>
+                  <td>{formatShort(day.date)}</td>
+                  <td>{presenceLabel(day)}</td>
+                  {day.lateMinutes > 0 ? (
+                    <td colSpan={4}>{tr('Retard de {duree}', { duree: fmtMin(day.lateMinutes) })}</td>
+                  ) : (
+                    <>
+                      <td>{day.fixed}</td>
+                      <td className="num">{fmtMin(day.fixedMinutes)}</td>
+                      <td>{day.actual}</td>
+                      <td className="num">{fmtMin(day.paidMinutes)}</td>
+                    </>
+                  )}
+                  <td className={`num ${tone(day.diff)}`}><strong>{moreOrLessText(day.diff)}</strong></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {s.scheduleWeeks.length > 0 && (
+        <>
+          <h3>{tr("Total par semaine des changements d'horaires")}</h3>
+          <ul className="dated">
+            {s.scheduleWeeks.map((week) => (
+              <li key={week.from}>
+                <span>S{week.n} : {formatCompact(week.from)} – {formatCompact(week.to)}</span>
+                <strong className={tone(week.diff)}>{moreOrLessText(week.diff)}</strong>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       <h3>{tr('Détail des heures')}</h3>
       <div className="breakdown">

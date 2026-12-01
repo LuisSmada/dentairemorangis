@@ -60,6 +60,16 @@ export function formatDay(s: string): string {
   })
 }
 
+/** Date courte avec année sur deux chiffres : 02/11/26 */
+export function formatCompact(s: string): string {
+  if (!s) return '—'
+  return fromIso(s).toLocaleDateString(locale(), {
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+  })
+}
+
 export function formatShort(s: string): string {
   if (!s) return '—'
   return fromIso(s).toLocaleDateString(locale(), {

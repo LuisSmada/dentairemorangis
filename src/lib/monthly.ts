@@ -9,11 +9,12 @@ import {
   incidentsOn,
   isRestOverride,
   isSchoolDay,
+  shiftsMinutes,
   type DayStatus,
   type Totals,
 } from './calc'
-import { addDays, eachDay, mondayOf, weekdayIndex } from './dates'
-import { INCIDENT_META, SCHOOL_HOURS_TEXT, STATUS_LABEL, personRoleLabel } from './meta'
+import { addDays, eachDay, formatCompact, formatShort, mondayOf, weekdayIndex } from './dates'
+import { INCIDENT_META, SCHOOL_HOURS_TEXT, SCHOOL_MINUTES, STATUS_LABEL, personRoleLabel } from './meta'
 import { tr } from '../i18n'
 import { fmtDecimal, fmtMin, timeRange, toMin } from './time'
 
@@ -37,10 +38,77 @@ export interface ScheduleChange {
 }
 
 export interface WeekDifference {
+  /** Numéro de la semaine dans le mois (S1, S2…) */
+  n: number
   from: string
   to: string
   diff: number
 }
+
+export interface ScheduleDifference {
+  date: string
+  fixed: string
+  actual: string
+  diff: number
+  fixedMinutes: number
+  paidMinutes: number
+  /** Jour de repos alors qu'un horaire habituel était prévu */
+  rest: boolean
+  /** École un jour qui n'est pas un jour d'école habituel */
+  extraSchool: boolean
+  /** Minutos de retraso cuando el retraso es la única causa de la diferencia */
+  lateMinutes: number
+  /** Motivo escrito en las incidencias del día (examen, médico…) */
+  note: string
+  came: boolean
+  reason: string
+}
+
+export const weekLabel = (week: WeekDifference) => `S${week.n} : ${formatCompact(week.from)} – ${formatCompact(week.to)}`
+
+export const weekDiffLabel = (minutes: number) =>
+  Math.round(minutes) === 0 ? 'OK' : `${minutes > 0 ? '+' : ''}${fmtMin(minutes)}`
+
+export const moreOrLessText = (minutes: number) =>
+  minutes === 0
+    ? tr('aucun écart')
+    : minutes > 0
+      ? tr('{duree} en plus', { duree: fmtMin(minutes) })
+      : tr('{duree} en moins', { duree: fmtMin(-minutes) })
+
+export const presenceLabel = (day: Pick<ScheduleDifference, 'came' | 'reason' | 'note' | 'rest' | 'fixedMinutes' | 'extraSchool'>) => {
+  const label = day.rest
+    ? tr('Repos (jour habituellement travaillé)')
+    : day.extraSchool
+      ? tr('École (jour supplémentaire)')
+      : day.came
+      ? day.fixedMinutes === 0
+        ? tr('Présente (jour de repos habituel)')
+        : tr('Présente')
+      : tr('Absente : {motif}', { motif: day.reason })
+  return day.note ? `${label} (${day.note})` : label
+}
+
+export const scheduleDifferenceText = (day: ScheduleDifference) =>
+  day.lateMinutes > 0
+    ? tr('{date} : {presence} ; retard de {duree} → {ecart}', {
+        date: formatShort(day.date),
+        presence: presenceLabel(day),
+        duree: fmtMin(day.lateMinutes),
+        ecart: moreOrLessText(day.diff),
+      })
+    : tr('{date} : {presence} ; prévu {prevu} ({prevuHeures}), comptabilisé {fait} ({faitHeures}) → {ecart}', {
+        date: formatShort(day.date),
+        presence: presenceLabel(day),
+        prevu: day.fixed,
+        prevuHeures: fmtMin(day.fixedMinutes),
+        fait: day.actual,
+        faitHeures: fmtMin(day.paidMinutes),
+        ecart: moreOrLessText(day.diff),
+      })
+
+export const scheduleWeekText = (week: WeekDifference) =>
+  tr('S{n} : {du} – {au} : {ecart}', { n: week.n, du: formatCompact(week.from), au: formatCompact(week.to), ecart: moreOrLessText(week.diff) })
 
 export interface Sheet {
   person: Assistant
@@ -51,6 +119,8 @@ export interface Sheet {
   contractMinutes: number
   diff: number
   weeks: WeekDifference[]
+  scheduleDifferences: ScheduleDifference[]
+  scheduleWeeks: WeekDifference[]
   weekdaysInContract: number
   absences: { date: string; type: 'vacation' | 'unpaid' | 'sick' | 'absence'; minutes: number; note: string }[]
   holidays: { date: string; name: string; minutes: number }[]
@@ -70,6 +140,15 @@ export function summaryDates(sheet: Sheet, kind: SummaryDateKind): string[] {
   if (kind === 'late' || kind === 'less' || kind === 'recovered' || kind === 'extra')
     return [...new Set(sheet.movements.filter((movement) => movement.type === kind).map((movement) => movement.date))].sort()
   return sheet.days.filter((day) => day.incidents.some((incident) => incident.type === kind)).map((day) => day.date)
+}
+
+export function summaryEntries(sheet: Sheet, kind: SummaryDateKind): { date: string; minutes: number | null }[] {
+  if (kind !== 'late' && kind !== 'less' && kind !== 'recovered' && kind !== 'extra')
+    return summaryDates(sheet, kind).map((date) => ({ date, minutes: null }))
+  const byDate = new Map<string, number>()
+  for (const m of sheet.movements)
+    if (m.type === kind) byDate.set(m.date, (byDate.get(m.date) ?? 0) + m.minutes)
+  return [...byDate].sort(([a], [b]) => a.localeCompare(b)).map(([date, minutes]) => ({ date, minutes }))
 }
 
 export const monthRange = (ym: string) => {
@@ -107,11 +186,18 @@ const span = (shifts: Shift[]) =>
 export const spanText = (shifts: Shift[]) =>
   shifts.length ? shifts.map((s) => `${s.start}–${s.end}`).join(' + ') : '–'
 
+/** Minutes de l'horaire fixe (actuel) d'une personne pour un jour de la semaine (0 = lundi). */
+function fixedMinutesOn(state: AppState, person: Assistant, weekday: number): number {
+  const shifts = (state.template[weekday] ?? []).filter((s) => s.assistantId === person.id)
+  return shifts.length === 0 && person.schoolDays?.includes(weekday) ? SCHOOL_MINUTES : shiftsMinutes(shifts)
+}
+
 export function buildSheet(
   state: AppState,
   person: Assistant,
   month: string,
   range?: { from: string; to: string },
+  monthlyOnly = false,
 ): Sheet {
   const { from, to } = range ?? monthRange(month)
   const start = person.contractStart || person.hireDate || '0000-01-01'
@@ -122,7 +208,9 @@ export function buildSheet(
   const absences: Sheet['absences'] = []
   const holidays: Sheet['holidays'] = []
   const changes: ScheduleChange[] = []
+  const scheduleDifferences: ScheduleDifference[] = []
   let weekdaysInContract = 0
+  let fixedInRange = 0
   let totals = emptyTotals()
 
   const best = {
@@ -135,7 +223,6 @@ export function buildSheet(
   for (const date of eachDay(from, to)) {
     if (date < start || date > end) continue
     const weekday = weekdayIndex(date)
-    if (weekday < 5) weekdaysInContract++
 
     const shifts = effectiveShifts(state, date)
       .filter((s) => s.assistantId === person.id)
@@ -144,6 +231,11 @@ export function buildSheet(
     const incidents = incidentsOn(state, person.id, date)
     const holiday = holidayOn(state, date)
     const school = isSchoolDay(state, person.id, date)
+    if (monthlyOnly && weekday >= 5 && t.worked === 0) continue
+    if (weekday < 5) {
+      weekdaysInContract++
+      fixedInRange += fixedMinutesOn(state, person, weekday)
+    }
 
     for (const type of ['vacation', 'unpaid', 'sick', 'absence'] as const)
       if (t[type] > 0)
@@ -165,6 +257,42 @@ export function buildSheet(
       totals = addTotals(totals, t)
     }
 
+    const fixedShifts = (state.template[weekday] ?? []).filter((s) => s.assistantId === person.id)
+    const fixedSchool = fixedShifts.length === 0 && !!person.schoolDays?.includes(weekday)
+    const fixedMinutes = fixedSchool ? SCHOOL_MINUTES : shiftsMinutes(fixedShifts)
+    const scheduleDiff = t.paid - fixedMinutes
+    // École un jour qui n'est pas un jour d'école habituel : toujours signalée, même sans écart d'heures
+    const extraSchool = school && t.worked > 0 && !fixedSchool && !fixedShifts.some((s) => s.school)
+    // Jour de repos déplacé : le repos habituel est travaillé ou un jour habituellement travaillé devient repos
+    const isRestDay =
+      t.worked === 0 && !holiday && !(['vacation', 'unpaid', 'sick', 'absence'] as const).some((type) => t[type] > 0)
+    if (scheduleDiff !== 0 || extraSchool) {
+      const absentReason = holiday
+        ? STATUS_LABEL.holiday
+        : (['vacation', 'unpaid', 'sick', 'absence'] as const).filter((type) => t[type] > 0).map((type) => INCIDENT_META[type].label)[0] ??
+          STATUS_LABEL.rest
+      scheduleDifferences.push({
+        date,
+        fixed: fixedSchool ? SCHOOL_HOURS_TEXT : fixedMinutes === 0 ? STATUS_LABEL.rest : spanText(fixedShifts),
+        actual: isRestDay
+          ? STATUS_LABEL.rest
+          : t.worked === 0
+            ? '–'
+            : school
+              ? tr('École {heures}', { heures: shifts.length > 0 ? spanText(shifts) : SCHOOL_HOURS_TEXT })
+              : spanText(shifts),
+        rest: isRestDay,
+        extraSchool,
+        diff: scheduleDiff,
+        fixedMinutes,
+        paidMinutes: t.paid,
+        lateMinutes: scheduleDiff === -t.late ? t.late : 0,
+        note: incidents.map((i) => i.note.trim()).filter(Boolean).join(', '),
+        came: t.worked > 0,
+        reason: t.worked > 0 ? '' : absentReason,
+      })
+    }
+
     const actual = span(shifts)
     if (actual) {
       if (!best.earliestStart || toMin(actual.start) < toMin(best.earliestStart.time))
@@ -179,7 +307,6 @@ export function buildSheet(
 
     // Semanas cambiadas a mano respecto al horario fijo
     if ((date in state.days && !frozen.has(date)) || isRestOverride(state, person.id, date)) {
-      const fixedShifts = (state.template[weekday] ?? []).filter((s) => s.assistantId === person.id)
       const fixed = span(fixedShifts)
       if (isRestOverride(state, person.id, date) && (fixed || person.schoolDays?.includes(weekday))) {
         changes.push({
@@ -209,15 +336,22 @@ export function buildSheet(
         i.assistantId === person.id &&
         (i.type === 'late' || i.type === 'less' || i.type === 'recovered' || i.type === 'extra') &&
         i.startDate >= from &&
-        i.startDate <= to,
+        i.startDate <= to &&
+        (!monthlyOnly || days.some((day) => day.date === i.startDate)),
     )
-    .sort((a, b) => a.startDate.localeCompare(b.startDate))
-    .map((i) => ({
-      date: i.startDate,
-      type: i.type as 'late' | 'less' | 'recovered' | 'extra',
-      minutes: i.minutes ?? 0,
-      note: i.note,
-    }))
+    .flatMap((i) => {
+      // Fiche mensuelle : une saisie sur plusieurs jours est détaillée jour par jour, comme dans le calcul des heures
+      const dates = monthlyOnly
+        ? days.filter((day) => day.date >= i.startDate && day.date <= i.endDate).map((day) => day.date)
+        : [i.startDate]
+      return dates.map((date) => ({
+        date,
+        type: i.type as 'late' | 'less' | 'recovered' | 'extra',
+        minutes: i.minutes ?? 0,
+        note: i.note,
+      }))
+    })
+    .sort((a, b) => a.date.localeCompare(b.date))
 
   const sumBefore = (type: 'late' | 'less' | 'recovered') =>
     state.incidents
@@ -231,8 +365,14 @@ export function buildSheet(
   const before = sumBefore('late') + sumBefore('less') - sumBefore('recovered')
 
   const totalWeekdays = eachDay(from, to).filter((date) => weekdayIndex(date) < 5).length
+  // Semaine tronquée par le mois : le contrat est réparti selon l'horaire fixe de la personne (une personne
+  // qui ne travaille pas le lundi n'a pas 7 h à faire le lundi), à défaut au prorata des jours ouvrés.
+  const truncatedWeek = !!range && monthlyOnly && (weekdayIndex(from) !== 0 || weekdayIndex(to) < 4)
+  const weekFixedMinutes = [0, 1, 2, 3, 4].reduce((sum, d) => sum + fixedMinutesOn(state, person, d), 0)
   const contractMinutes = range
-    ? (person.weeklyHours * 60 * weekdaysInContract) / 5
+    ? truncatedWeek && weekFixedMinutes > 0
+      ? (person.weeklyHours * 60 * fixedInRange) / weekFixedMinutes
+      : (person.weeklyHours * 60 * weekdaysInContract) / 5
     : totalWeekdays
       ? Math.round((monthlyContractMinutes(person.weeklyHours) / 60 * weekdaysInContract / totalWeekdays + Number.EPSILON) * 100) / 100 * 60
       : 0
@@ -248,6 +388,8 @@ export function buildSheet(
       : Math.sign(totals.paid - contractMinutes) *
         Math.round((Math.abs(totals.paid - contractMinutes) / 60 + Number.EPSILON) * 100) / 100 * 60,
     weeks: [],
+    scheduleDifferences,
+    scheduleWeeks: [],
     weekdaysInContract,
     absences,
     holidays,
@@ -266,17 +408,27 @@ export function monthSheets(state: AppState, month: string): Sheet[] {
       return !(start && start > to) && !(a.contractEnd && a.contractEnd < from)
     })
     .map((a) => {
-      const sheet = buildSheet(state, a, month)
+      const sheet = buildSheet(state, a, month, undefined, true)
       const weeks: WeekDifference[] = []
+      const scheduleWeeks: WeekDifference[] = []
+      let n = 0
+      let weeksContract = 0
       for (let monday = mondayOf(from); monday <= to; monday = addDays(monday, 7)) {
-        // Seuls les jours du mois affiché comptent ; le contrat est calculé au prorata de ces jours.
+        // Semaines du lundi au vendredi, limitées aux jours du mois affiché
         const start = monday < from ? from : monday
-        const sunday = addDays(monday, 6)
-        const end = sunday > to ? to : sunday
-        const week = buildSheet(state, a, month, { from: start, to: end })
-        if (Math.round(week.diff) !== 0) weeks.push({ from: start, to: end, diff: week.diff })
+        const friday = addDays(monday, 4)
+        const end = friday > to ? to : friday
+        if (start > end) continue
+        n++
+        const week = buildSheet(state, a, month, { from: start, to: end }, true)
+        weeksContract += week.contractMinutes
+        if (week.weekdaysInContract > 0 || Math.round(week.diff) !== 0) weeks.push({ n, from: start, to: end, diff: week.diff })
+        const scheduleDiff = week.scheduleDifferences.reduce((sum, day) => sum + day.diff, 0)
+        if (week.scheduleDifferences.length > 0) scheduleWeeks.push({ n, from: start, to: end, diff: scheduleDiff })
       }
-      return { ...sheet, weeks }
+      // Le contrat du mois est la somme des contrats de ses semaines : l'écart mensuel est ainsi cohérent avec les semaines
+      const contractMinutes = Math.round(weeksContract)
+      return { ...sheet, weeks, scheduleWeeks, contractMinutes, diff: sheet.totals.paid - contractMinutes }
     })
 }
 
@@ -419,6 +571,8 @@ export function monthCsv(sheets: Sheet[], detailSheets: Sheet[] = [], includeLog
       tr('Absence'), tr('Retards'), tr('Heures en moins'), tr('Récupérées'), tr('Heures en plus'), tr('Écart vs contrat'),
       ...dateKinds.map((kind) => tr('Dates : {type}', { type: LOG_LABEL[kind] })),
       tr('Écarts hebdomadaires'),
+      tr("Changements d'horaires, jour par jour"),
+      tr("Total par semaine des changements d'horaires"),
     ],
   ]
   for (const s of sheets) {
@@ -445,8 +599,12 @@ export function monthCsv(sheets: Sheet[], detailSheets: Sheet[] = [], includeLog
       fmtDecimal(t.recovered),
       fmtDecimal(t.extra),
       fmtDecimal(s.diff),
-      ...dateKinds.map((kind) => summaryDates(s, kind).join(', ')),
-      s.weeks.map((week) => `${week.from} – ${week.to}: ${week.diff > 0 ? '+' : ''}${fmtMin(week.diff)}`).join(' | '),
+      ...dateKinds.map((kind) =>
+        summaryEntries(s, kind).map((e) => (e.minutes === null ? e.date : `${e.date} (${fmtMin(e.minutes)})`)).join(', '),
+      ),
+      s.weeks.map((week) => `${weekLabel(week)} : ${weekDiffLabel(week.diff)}`).join(' | '),
+      s.scheduleDifferences.map(scheduleDifferenceText).join(' | '),
+      s.scheduleWeeks.map(scheduleWeekText).join(' | '),
     ])
   }
   if (includeLog) {

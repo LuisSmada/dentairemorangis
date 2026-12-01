@@ -27,6 +27,7 @@ const TABS = [
   { id: 'team', label: 'Équipe' },
 ] as const
 type TabId = (typeof TABS)[number]['id']
+const ACCOUNTANT_TABS: TabId[] = ['hours', 'monthly']
 
 function App() {
   const lang = useLang() // re-rend toute l'application quand la langue change
@@ -68,6 +69,19 @@ function Authenticated({ email }: { email: string }) {
         </div>
       </div>
     )
+  if (remote.role === 'none')
+    return (
+      <div className="auth-screen">
+        <div className="card auth-card">
+          <h1>{tr('Suivi des heures')}</h1>
+          <p className="error">{tr("Ce compte n'est pas autorisé à accéder aux données du cabinet.")}</p>
+          <p className="note">{email}</p>
+          <div className="actions">
+            <button type="button" className="btn" onClick={() => void signOut()}>{tr('Se déconnecter')}</button>
+          </div>
+        </div>
+      </div>
+    )
   return (
     <Workspace
       state={remote.state}
@@ -75,6 +89,7 @@ function Authenticated({ email }: { email: string }) {
       save={remote.save}
       saveNow={remote.retrySave}
       email={email}
+      readOnly={remote.role === 'accountant'}
     />
   )
 }
@@ -85,14 +100,17 @@ function Workspace({
   save,
   saveNow,
   email,
+  readOnly,
 }: {
   state: AppState
   setState: Dispatch<SetStateAction<AppState>>
   save: SaveStatus
   saveNow: () => Promise<boolean>
   email: string
+  readOnly: boolean
 }) {
-  const [tab, setTab] = useState<TabId>('planning')
+  const tabs = readOnly ? TABS.filter((t) => ACCOUNTANT_TABS.includes(t.id)) : TABS
+  const [tab, setTab] = useState<TabId>(readOnly ? 'monthly' : 'planning')
   const fileRef = useRef<HTMLInputElement>(null)
   const excelRef = useRef<HTMLInputElement>(null)
   const [excelBusy, setExcelBusy] = useState(false)
@@ -155,18 +173,24 @@ function Workspace({
           <p>{tr('Cabinet dentaire · planning, heures et contrats')}</p>
         </div>
         <div className="header-actions">
-          <span className={`save-status save-${save}`} role="status">
-            {save === 'saving' ? tr('Enregistrement…') : save === 'error' ? tr('Échec de l’enregistrement') : tr('Enregistré')}
-            {save === 'error' && (
-              <button type="button" className="link" onClick={() => void saveNow()}>{tr('Réessayer')}</button>
-            )}
-          </span>
+          {readOnly ? (
+            <span className="save-status save-saved">{tr('Consultation seule')}</span>
+          ) : (
+            <span className={`save-status save-${save}`} role="status">
+              {save === 'saving' ? tr('Enregistrement…') : save === 'error' ? tr('Échec de l’enregistrement') : tr('Enregistré')}
+              {save === 'error' && (
+                <button type="button" className="link" onClick={() => void saveNow()}>{tr('Réessayer')}</button>
+              )}
+            </span>
+          )}
           <LangSwitch />
           <details className="menu">
             <summary className="btn">{tr('Données')} ▾</summary>
           <div className="menu-list">
             <div className="menu-user">{email}</div>
             <button type="button" onClick={() => void logout()}>{tr('Se déconnecter')}</button>
+            {!readOnly && (
+              <>
             <button
               type="button"
               onClick={() =>
@@ -196,6 +220,8 @@ function Workspace({
             >
               {tr('Tout effacer')}
             </button>
+              </>
+            )}
           </div>
           </details>
         </div>
@@ -224,7 +250,7 @@ function Workspace({
       </header>
 
       <nav className="tabs">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
@@ -236,7 +262,7 @@ function Workspace({
         ))}
       </nav>
 
-      {isEmpty && (
+      {isEmpty && !readOnly && (
         <div className="banner">
           <span>
             {tr('Commencez par ajouter des dentistes et des assistantes dans')} <strong>{tr('Équipe')}</strong>,{' '}
@@ -250,9 +276,9 @@ function Workspace({
 
       <main>
         {tab === 'planning' && <Planning state={state} update={setState} excelBusy={excelBusy} onExportExcel={exportExcel} onImportExcel={() => excelRef.current?.click()} />}
-        {tab === 'hours' && <Hours state={state} update={setState} />}
+        {tab === 'hours' && <Hours state={state} update={setState} readOnly={readOnly} />}
         {tab === 'delays' && <Delays state={state} update={setState} />}
-        {tab === 'monthly' && <Monthly state={state} update={setState} />}
+        {tab === 'monthly' && <Monthly state={state} update={setState} readOnly={readOnly} />}
         {tab === 'salary' && <Salary state={state} />}
         {tab === 'incidents' && <Incidents state={state} update={setState} />}
         {tab === 'team' && <Team state={state} update={setState} />}
