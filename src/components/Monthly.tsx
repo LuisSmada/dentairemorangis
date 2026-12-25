@@ -18,6 +18,7 @@ import {
   sheetsLog,
   spanText,
   summaryEntries,
+  summaryEntryText,
   type Sheet,
   type SummaryDateKind,
   type WeekDifference,
@@ -57,7 +58,7 @@ function SummaryIncidentCell({ sheet, kind, minutes, yearDays }: { sheet: Sheet;
     <td className="num">
       {fmtOrDash(minutes)}
       {entries.map((e) => (
-        <div className="sub" key={e.date}>{formatShort(e.date)}{e.minutes !== null && ` · ${fmtMin(e.minutes)}`}</div>
+        <div className="sub" key={e.date}>{summaryEntryText(e)}</div>
       ))}
       {yearDays !== undefined && yearDays > 0 && (
         <div className={`sub ${yearDays > CHILD_SICK_DAYS_PER_YEAR ? 'neg' : ''}`}>

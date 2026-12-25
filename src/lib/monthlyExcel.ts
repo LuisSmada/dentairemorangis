@@ -1,6 +1,6 @@
 import { Workbook, type Borders, type Cell, type Fill } from 'exceljs'
 import { personRoleLabel } from './meta'
-import { formatMonthlyHours, summaryEntries, type Sheet, type SummaryDateKind } from './monthly'
+import { formatMonthlyHours, summaryEntries, summaryEntryText, type Sheet, type SummaryDateKind } from './monthly'
 import { formatShort } from './dates'
 import { fmtMin } from './time'
 import { tr } from '../i18n'
@@ -15,7 +15,6 @@ const RED_FILL = 'FFFCE8E6'
 const RED_TEXT = 'FFB3261E'
 const GREY_TEXT = 'FF5B6573'
 
-const DIFF_FORMAT = '+0.00;-0.00;"–"'
 const DATE_FORMAT = 'dd/mm/yyyy'
 const LINE_HEIGHT = 17
 
@@ -23,7 +22,6 @@ const thin = { style: 'thin' as const, color: { argb: 'FFC9D1DC' } }
 const BORDER: Partial<Borders> = { top: thin, left: thin, bottom: thin, right: thin }
 const solid = (argb: string): Fill => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } })
 
-const hours = (minutes: number) => Math.round((minutes / 60 + Number.EPSILON) * 100) / 100
 const toDate = (iso: string) => {
   if (!iso) return null
   const [y, m, d] = iso.split('-').map(Number)
@@ -34,9 +32,10 @@ const toDate = (iso: string) => {
 function eventLines(sheet: Sheet, kind: SummaryDateKind, withHours: boolean): string[] {
   const absenceMinutes =
     kind === 'sick' ? new Map(sheet.absences.filter((a) => a.type === kind).map((a) => [a.date, a.minutes])) : null
-  return summaryEntries(sheet, kind).map(({ date, minutes }) => {
-    const duration = absenceMinutes ? absenceMinutes.get(date) ?? null : minutes
-    return withHours && duration !== null ? `${formatShort(date)} · ${fmtMin(duration)}` : formatShort(date)
+  return summaryEntries(sheet, kind).map((entry) => {
+    if (entry.partial) return summaryEntryText(entry)
+    const duration = absenceMinutes ? absenceMinutes.get(entry.date) ?? null : entry.minutes
+    return withHours && duration !== null ? `${formatShort(entry.date)} · ${fmtMin(duration)}` : formatShort(entry.date)
   })
 }
 
@@ -84,8 +83,8 @@ export async function makeMonthlyExcel(sheets: Sheet[], monthLabel: string): Pro
   const fixed = [
     tr('Personne'), tr('Poste'), tr('Contrat'), tr('Heures par semaine'), tr('Début du contrat'), tr('Fin du contrat'), tr('Pass Navigo'),
   ]
-  const headers = [...fixed, ...EVENT_COLUMNS.map((c) => c.label()), tr('Écart (h)'), tr('Écart (h min)')]
-  const diffColumn = headers.length - 1
+  const headers = [...fixed, ...EVENT_COLUMNS.map((c) => c.label()), tr('Écart (h min)')]
+  const diffColumn = headers.length
   const eventStart = fixed.length + 1
 
   sheet.mergeCells(1, 1, 1, headers.length)
@@ -121,7 +120,6 @@ export async function makeMonthlyExcel(sheets: Sheet[], monthLabel: string): Pro
       s.person.contractEnd ? toDate(s.person.contractEnd) : tr('Non renseignée'),
       s.person.navigoPass ? tr('Oui') : tr('Non'),
       ...columns.map((lines) => (lines.length > 0 ? lines.join('\n') : '–')),
-      hours(s.diff),
       formatMonthlyHours(s.diff, true),
     ])
     const lineCount = Math.max(1, ...columns.map((lines) => lines.length))
@@ -138,12 +136,10 @@ export async function makeMonthlyExcel(sheets: Sheet[], monthLabel: string): Pro
     row.getCell(1).font = { bold: true }
     row.getCell(5).numFmt = DATE_FORMAT
     row.getCell(6).numFmt = DATE_FORMAT
-    row.getCell(diffColumn).numFmt = DIFF_FORMAT
     colorDiff(row.getCell(diffColumn), s.diff)
-    colorDiff(row.getCell(diffColumn + 1), s.diff)
   })
 
-  const widths = [24, 22, 14, 11, 14, 14, 10, 17, 17, 19, 17, 17, 17, 17, 17, 17, 17, 12, 13]
+  const widths = [24, 22, 14, 11, 14, 14, 10, 17, 17, 19, 17, 17, 17, 17, 17, 17, 17, 14]
   widths.forEach((w, i) => { sheet.getColumn(i + 1).width = w })
   sheet.views = [{ state: 'frozen', xSplit: 1, ySplit: 4, showGridLines: false }]
   sheet.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + sheets.length, column: headers.length } }

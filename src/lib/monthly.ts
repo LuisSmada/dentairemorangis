@@ -142,13 +142,34 @@ export function summaryDates(sheet: Sheet, kind: SummaryDateKind): string[] {
   return sheet.days.filter((day) => day.incidents.some((incident) => incident.type === kind)).map((day) => day.date)
 }
 
-export function summaryEntries(sheet: Sheet, kind: SummaryDateKind): { date: string; minutes: number | null }[] {
+export interface SummaryEntry {
+  date: string
+  minutes: number | null
+  /** Absence ou congé sans solde de quelques heures seulement (pas la journée entière) */
+  partial: boolean
+}
+
+export function summaryEntries(sheet: Sheet, kind: SummaryDateKind): SummaryEntry[] {
+  if (kind === 'absence' || kind === 'unpaid')
+    return sheet.days
+      .filter((day) => day.incidents.some((incident) => incident.type === kind))
+      .map((day) => {
+        const minutes = day.totals[kind]
+        const partial = minutes > 0 && minutes < day.totals.planned
+        return { date: day.date, minutes: partial ? minutes : null, partial }
+      })
   if (kind !== 'late' && kind !== 'less' && kind !== 'recovered' && kind !== 'extra')
-    return summaryDates(sheet, kind).map((date) => ({ date, minutes: null }))
+    return summaryDates(sheet, kind).map((date) => ({ date, minutes: null, partial: false }))
   const byDate = new Map<string, number>()
   for (const m of sheet.movements)
     if (m.type === kind) byDate.set(m.date, (byDate.get(m.date) ?? 0) + m.minutes)
-  return [...byDate].sort(([a], [b]) => a.localeCompare(b)).map(([date, minutes]) => ({ date, minutes }))
+  return [...byDate].sort(([a], [b]) => a.localeCompare(b)).map(([date, minutes]) => ({ date, minutes, partial: false }))
+}
+
+/** Texte d'une date : « - 5h00 21/12/26 » pour quelques heures d'absence, « 21/12/2026 · 0h30 » pour un retard, sinon la date. */
+export function summaryEntryText(entry: SummaryEntry): string {
+  if (entry.partial && entry.minutes !== null) return `- ${fmtMin(entry.minutes)} ${formatCompact(entry.date)}`
+  return entry.minutes === null ? formatShort(entry.date) : `${formatShort(entry.date)} · ${fmtMin(entry.minutes)}`
 }
 
 export const monthRange = (ym: string) => {
@@ -260,7 +281,9 @@ export function buildSheet(
     const fixedShifts = (state.template[weekday] ?? []).filter((s) => s.assistantId === person.id)
     const fixedSchool = fixedShifts.length === 0 && !!person.schoolDays?.includes(weekday)
     const fixedMinutes = fixedSchool ? SCHOOL_MINUTES : shiftsMinutes(fixedShifts)
-    const scheduleDiff = t.paid - fixedMinutes
+    // Les heures d'absence partielle (absence, congé sans solde, arrêt maladie) ont leur propre colonne : on ne les compte pas ici une seconde fois
+    const partialAbsence = t.worked > 0 ? t.absence + t.unpaid + t.sick : 0
+    const scheduleDiff = t.paid - fixedMinutes + partialAbsence
     // École un jour qui n'est pas un jour d'école habituel : toujours signalée, même sans écart d'heures
     const extraSchool = school && t.worked > 0 && !fixedSchool && !fixedShifts.some((s) => s.school)
     // Jour de repos déplacé : le repos habituel est travaillé ou un jour habituellement travaillé devient repos
@@ -605,7 +628,7 @@ export function monthCsv(sheets: Sheet[], detailSheets: Sheet[] = [], includeLog
       fmtDecimal(t.extra),
       fmtDecimal(s.diff),
       ...dateKinds.map((kind) =>
-        summaryEntries(s, kind).map((e) => (e.minutes === null ? e.date : `${e.date} (${fmtMin(e.minutes)})`)).join(', '),
+        summaryEntries(s, kind).map((e) => (e.partial ? summaryEntryText(e) : e.minutes === null ? e.date : `${e.date} (${fmtMin(e.minutes)})`)).join(', '),
       ),
       s.weeks.map((week) => `${weekLabel(week)} : ${weekDiffLabel(week.diff)}`).join(' | '),
       s.scheduleDifferences.map(scheduleDifferenceText).join(' | '),
