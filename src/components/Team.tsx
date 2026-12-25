@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { AppState, Assistant, Dentist, Update } from '../types'
-import { ASSISTANT_COLORS, CONTRACT_TYPES, DENTIST_COLORS, WEEKDAYS, assistantColor, personRoleLabel } from '../lib/meta'
+import { ASSISTANT_COLORS, CHILD_SICK_DAYS_PER_YEAR, CONTRACT_TYPES, DENTIST_COLORS, WEEKDAYS, assistantColor, personRoleLabel } from '../lib/meta'
 import { fmtMin } from '../lib/time'
 import { formatShort } from '../lib/dates'
 import { removeAssistant, removeDentist, uid } from '../lib/ops'
@@ -80,6 +80,7 @@ export function Team({ state, update }: { state: AppState; update: Update }) {
                   <th>{tr('Heures/sem.')}</th>
                   <th>{tr('Pass Navigo')}</th>
                   <th>{tr('Congés payés {year}', { year })}</th>
+                  <th>{tr('Enfant malade {year}', { year })}</th>
                   <th>{tr('Congé sans solde {year}', { year })}</th>
                   <th>{tr('Absences {year}', { year })}</th>
                   <th>{tr('Arrêts maladie {year}', { year })}</th>
@@ -89,6 +90,7 @@ export function Team({ state, update }: { state: AppState; update: Update }) {
               <tbody>
                 {state.assistants.map((a) => {
                   const cp = yearAbsence(state, a.id, 'vacation', year)
+                  const child = yearAbsence(state, a.id, 'child', year)
                   const ss = yearAbsence(state, a.id, 'unpaid', year)
                   const absence = yearAbsence(state, a.id, 'absence', year)
                   const sick = yearAbsence(state, a.id, 'sick', year)
@@ -111,6 +113,12 @@ export function Team({ state, update }: { state: AppState; update: Update }) {
                       <td className="num">{a.weeklyHours}h</td>
                       <td><strong>{tr(a.navigoPass ? 'Oui' : 'Non').toLocaleUpperCase()}</strong></td>
                       <td>{fmt(cp)}</td>
+                      <td>
+                        {fmt(child)}
+                        <div className={`sub ${child.days > CHILD_SICK_DAYS_PER_YEAR ? 'neg' : ''}`}>
+                          {tr('{used} jour(s) sur {max}', { used: child.days, max: CHILD_SICK_DAYS_PER_YEAR })}
+                        </div>
+                      </td>
                       <td>{fmt(ss)}</td>
                       <td>{fmt(absence)}</td>
                       <td>{fmt(sick)}</td>

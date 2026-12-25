@@ -59,7 +59,7 @@ function validState(value: unknown): value is AppState {
     shiftLists(value.template) && shiftLists(value.days) &&
     value.incidents.every((i: unknown) => isRecord(i) && typeof i.id === 'string' &&
       typeof i.assistantId === 'string' && typeof i.type === 'string' &&
-      ['late', 'less', 'extra', 'recovered', 'vacation', 'unpaid', 'sick', 'absence'].includes(i.type) &&
+      ['late', 'less', 'extra', 'recovered', 'vacation', 'child', 'unpaid', 'sick', 'absence'].includes(i.type) &&
       typeof i.startDate === 'string' && typeof i.endDate === 'string' &&
       (i.minutes === null || (typeof i.minutes === 'number' && Number.isFinite(i.minutes))) &&
       typeof i.note === 'string' &&

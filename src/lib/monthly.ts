@@ -122,7 +122,7 @@ export interface Sheet {
   scheduleDifferences: ScheduleDifference[]
   scheduleWeeks: WeekDifference[]
   weekdaysInContract: number
-  absences: { date: string; type: 'vacation' | 'unpaid' | 'sick' | 'absence'; minutes: number; note: string }[]
+  absences: { date: string; type: 'vacation' | 'child' | 'unpaid' | 'sick' | 'absence'; minutes: number; note: string }[]
   holidays: { date: string; name: string; minutes: number }[]
   movements: { date: string; type: 'late' | 'less' | 'recovered' | 'extra'; minutes: number; note: string }[]
   lateBalance: { before: number; late: number; less: number; recovered: number; pending: number }
@@ -133,7 +133,7 @@ export interface Sheet {
   latestEnd: { time: string; date: string } | null
 }
 
-export type SummaryDateKind = 'holiday' | 'vacation' | 'unpaid' | 'sick' | 'absence' | 'late' | 'less' | 'recovered' | 'extra'
+export type SummaryDateKind = 'holiday' | 'vacation' | 'child' | 'unpaid' | 'sick' | 'absence' | 'late' | 'less' | 'recovered' | 'extra'
 
 export function summaryDates(sheet: Sheet, kind: SummaryDateKind): string[] {
   if (kind === 'holiday') return sheet.days.filter((day) => day.holiday).map((day) => day.date)
@@ -237,7 +237,7 @@ export function buildSheet(
       fixedInRange += fixedMinutesOn(state, person, weekday)
     }
 
-    for (const type of ['vacation', 'unpaid', 'sick', 'absence'] as const)
+    for (const type of ['vacation', 'child', 'unpaid', 'sick', 'absence'] as const)
       if (t[type] > 0)
         absences.push({
           date,
@@ -265,11 +265,11 @@ export function buildSheet(
     const extraSchool = school && t.worked > 0 && !fixedSchool && !fixedShifts.some((s) => s.school)
     // Jour de repos déplacé : le repos habituel est travaillé ou un jour habituellement travaillé devient repos
     const isRestDay =
-      t.worked === 0 && !holiday && !(['vacation', 'unpaid', 'sick', 'absence'] as const).some((type) => t[type] > 0)
+      t.worked === 0 && !holiday && !(['vacation', 'child', 'unpaid', 'sick', 'absence'] as const).some((type) => t[type] > 0)
     if (scheduleDiff !== 0 || extraSchool) {
       const absentReason = holiday
         ? STATUS_LABEL.holiday
-        : (['vacation', 'unpaid', 'sick', 'absence'] as const).filter((type) => t[type] > 0).map((type) => INCIDENT_META[type].label)[0] ??
+        : (['vacation', 'child', 'unpaid', 'sick', 'absence'] as const).filter((type) => t[type] > 0).map((type) => INCIDENT_META[type].label)[0] ??
           STATUS_LABEL.rest
       scheduleDifferences.push({
         date,
@@ -443,6 +443,7 @@ const cell = (v: string) => `"${v.replace(/"/g, '""')}"`
 
 export type LogKind =
   | 'vacation'
+  | 'child'
   | 'unpaid'
   | 'sick'
   | 'absence'
@@ -456,6 +457,9 @@ export type LogKind =
 export const LOG_LABEL: Record<LogKind, string> = {
   get vacation() {
     return tr('Congés payés')
+  },
+  get child() {
+    return tr('Enfant malade avec justificatif')
   },
   get unpaid() {
     return tr('Congé sans solde')
@@ -563,11 +567,11 @@ export const toCsv = (lines: string[][]) => lines.map((r) => r.map(cell).join(';
 
 /** CSV pour la comptable : résumé du mois, suivi détaillé et, si demandé, le détail jour par jour des personnes choisies. */
 export function monthCsv(sheets: Sheet[], detailSheets: Sheet[] = [], includeLog = true): string {
-  const dateKinds: SummaryDateKind[] = ['holiday', 'vacation', 'unpaid', 'sick', 'absence', 'late', 'less', 'recovered', 'extra']
+  const dateKinds: SummaryDateKind[] = ['holiday', 'vacation', 'child', 'unpaid', 'sick', 'absence', 'late', 'less', 'recovered', 'extra']
   const lines: string[][] = [
     [
       tr('Mois'), tr('Personne'), tr('Poste'), tr('Contrat'), tr('Début du contrat'), tr('Fin du contrat'), tr('Pass Navigo'), tr('Heures contrat/sem.'), tr('Heures contrat du mois'),
-      tr('Prévues'), tr('Réalisées'), tr('Jours fériés'), tr('Congés payés'), tr('Congés sans solde'), tr('Arrêt maladie'),
+      tr('Prévues'), tr('Réalisées'), tr('Jours fériés'), tr('Congés payés'), tr('Enfant malade'), tr('Congés sans solde'), tr('Arrêt maladie'),
       tr('Absence'), tr('Retards'), tr('Heures en moins'), tr('Récupérées'), tr('Heures en plus'), tr('Écart vs contrat'),
       ...dateKinds.map((kind) => tr('Dates : {type}', { type: LOG_LABEL[kind] })),
       tr('Écarts hebdomadaires'),
@@ -591,6 +595,7 @@ export function monthCsv(sheets: Sheet[], detailSheets: Sheet[] = [], includeLog
       fmtDecimal(t.worked),
       fmtDecimal(t.festivo),
       fmtDecimal(t.vacation),
+      fmtDecimal(t.child),
       fmtDecimal(t.unpaid),
       fmtDecimal(t.sick),
       fmtDecimal(t.absence),
@@ -657,13 +662,14 @@ export function individualSheetCsv(sheet: Sheet): string {
 export function monthEmailBody(sheets: Sheet[], monthLabel: string): string {
   const rows = sheets.map((s) =>
     tr(
-      '{name} : réalisées {worked} (contrat {contract}, écart {diff}). Congés payés {vacation}, congé sans solde {unpaid}, arrêt maladie {sick}, absences {absence}, jours fériés {holiday}, retards {late}, heures en moins {less}, récupérées {recovered}, heures en plus {extra}.',
+      '{name} : réalisées {worked} (contrat {contract}, écart {diff}). Congés payés {vacation}, enfant malade avec justificatif {child}, congé sans solde {unpaid}, arrêt maladie {sick}, absences {absence}, jours fériés {holiday}, retards {late}, heures en moins {less}, récupérées {recovered}, heures en plus {extra}.',
       {
         name: s.person.name,
         worked: fmtMin(s.totals.worked),
         contract: formatMonthlyHours(s.contractMinutes),
         diff: formatMonthlyHours(s.diff, true),
         vacation: fmtMin(s.totals.vacation),
+        child: fmtMin(s.totals.child),
         unpaid: fmtMin(s.totals.unpaid),
         sick: fmtMin(s.totals.sick),
         absence: fmtMin(s.totals.absence),

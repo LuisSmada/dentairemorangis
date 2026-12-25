@@ -1,4 +1,12 @@
 export const es: Record<string, string> = {
+  'Enfant malade': 'Niño enfermo',
+  'Enfant malade avec justificatif': 'Niño enfermo con justificante',
+  'Enfant malade {year}': 'Niño enfermo {year}',
+  'Rémunéré, avec justificatif : 3 jours par an au total. Ne compte pas comme une absence.': 'Remunerado, con justificante: 3 días al año en total. No cuenta como ausencia.',
+  'Jours déjà enregistrés en {year} : {used} sur {max}': 'Días ya registrados en {year}: {used} de {max}',
+  '{used} jour(s) sur {max} cette année': '{used} día(s) de {max} este año',
+  '{used} jour(s) sur {max}': '{used} día(s) de {max}',
+  '= réalisées + férié + congés payés + enfant malade − heures du contrat. Le « + » de chaque case ajoute un incident ce jour-là.': '= realizadas + festivo + congés payés + niño enfermo − horas del contrato. El «+» de cada casilla añade una incidencia ese día.',
   'Télécharger en Excel': 'Descargar en Excel',
   'Création du fichier…': 'Creando el archivo…',
   'Impossible de créer le fichier Excel. Réessayez.': 'No se pudo crear el archivo Excel. Inténtalo de nuevo.',
@@ -277,8 +285,8 @@ export const es: Record<string, string> = {
   'DÉTAIL JOUR PAR JOUR': 'DETALLE DÍA A DÍA',
   Statut: 'Estado',
   Incidents: 'Incidencias',
-  '{name} : réalisées {worked} (contrat {contract}, écart {diff}). Congés payés {vacation}, congé sans solde {unpaid}, arrêt maladie {sick}, absences {absence}, jours fériés {holiday}, retards {late}, heures en moins {less}, récupérées {recovered}, heures en plus {extra}.':
-    '{name}: realizadas {worked} (contrato {contract}, diferencia {diff}). Vacaciones {vacation}, sin sueldo {unpaid}, baja {sick}, ausencias {absence}, festivos {holiday}, retrasos {late}, horas de menos {less}, recuperadas {recovered}, horas de más {extra}.',
+  '{name} : réalisées {worked} (contrat {contract}, écart {diff}). Congés payés {vacation}, enfant malade avec justificatif {child}, congé sans solde {unpaid}, arrêt maladie {sick}, absences {absence}, jours fériés {holiday}, retards {late}, heures en moins {less}, récupérées {recovered}, heures en plus {extra}.':
+    '{name}: realizadas {worked} (contrato {contract}, diferencia {diff}). Vacaciones {vacation}, niño enfermo con justificante {child}, sin sueldo {unpaid}, baja {sick}, ausencias {absence}, festivos {holiday}, retrasos {late}, horas de menos {less}, recuperadas {recovered}, horas de más {extra}.',
   'Bonjour,\n\nRécapitulatif des heures de {month} :\n\n{rows}\n\nVous trouverez ci-joint la fiche mensuelle avec le détail jour par jour.\n\nCordialement':
     'Buenos días,\n\nResumen de horas de {month}:\n\n{rows}\n\nAdjunto la ficha mensual con el detalle día a día.\n\nUn saludo',
   'Semaine du': 'Semana del',
@@ -328,6 +336,14 @@ export const es: Record<string, string> = {
 }
 
 export const en: Record<string, string> = {
+  'Enfant malade': 'Sick child',
+  'Enfant malade avec justificatif': 'Sick child (with certificate)',
+  'Enfant malade {year}': 'Sick child {year}',
+  'Rémunéré, avec justificatif : 3 jours par an au total. Ne compte pas comme une absence.': 'Paid, with a certificate: 3 days per year in total. Does not count as an absence.',
+  'Jours déjà enregistrés en {year} : {used} sur {max}': 'Days already recorded in {year}: {used} of {max}',
+  '{used} jour(s) sur {max} cette année': '{used} day(s) of {max} this year',
+  '{used} jour(s) sur {max}': '{used} day(s) of {max}',
+  '= réalisées + férié + congés payés + enfant malade − heures du contrat. Le « + » de chaque case ajoute un incident ce jour-là.': '= worked + public holiday + paid leave + sick child − contract hours. The “+” in each cell adds an incident for that day.',
   'Télécharger en Excel': 'Download as Excel',
   'Création du fichier…': 'Creating the file…',
   'Impossible de créer le fichier Excel. Réessayez.': 'Could not create the Excel file. Please try again.',
@@ -606,8 +622,8 @@ export const en: Record<string, string> = {
   'DÉTAIL JOUR PAR JOUR': 'DAY-BY-DAY DETAIL',
   Statut: 'Status',
   Incidents: 'Incidents',
-  '{name} : réalisées {worked} (contrat {contract}, écart {diff}). Congés payés {vacation}, congé sans solde {unpaid}, arrêt maladie {sick}, absences {absence}, jours fériés {holiday}, retards {late}, heures en moins {less}, récupérées {recovered}, heures en plus {extra}.':
-    '{name}: worked {worked} (contract {contract}, difference {diff}). Paid leave {vacation}, unpaid leave {unpaid}, sick leave {sick}, absences {absence}, public holidays {holiday}, late arrivals {late}, hours short {less}, made up {recovered}, extra hours {extra}.',
+  '{name} : réalisées {worked} (contrat {contract}, écart {diff}). Congés payés {vacation}, enfant malade avec justificatif {child}, congé sans solde {unpaid}, arrêt maladie {sick}, absences {absence}, jours fériés {holiday}, retards {late}, heures en moins {less}, récupérées {recovered}, heures en plus {extra}.':
+    '{name}: worked {worked} (contract {contract}, difference {diff}). Paid leave {vacation}, sick child with certificate {child}, unpaid leave {unpaid}, sick leave {sick}, absences {absence}, public holidays {holiday}, late arrivals {late}, hours short {less}, made up {recovered}, extra hours {extra}.',
   'Bonjour,\n\nRécapitulatif des heures de {month} :\n\n{rows}\n\nVous trouverez ci-joint la fiche mensuelle avec le détail jour par jour.\n\nCordialement':
     'Hello,\n\nSummary of hours for {month}:\n\n{rows}\n\nPlease find attached the monthly sheet with the day-by-day detail.\n\nKind regards',
   'Semaine du': 'Week of',

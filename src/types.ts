@@ -43,8 +43,9 @@ export type IncidentType =
   | 'unpaid'
   | 'sick'
   | 'absence'
+  | 'child'
 
-export type AbsenceType = 'vacation' | 'unpaid' | 'sick' | 'absence'
+export type AbsenceType = 'vacation' | 'unpaid' | 'sick' | 'absence' | 'child'
 
 export interface Incident {
   id: string

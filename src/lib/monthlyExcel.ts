@@ -54,6 +54,7 @@ function scheduleLines(sheet: Sheet, sign: 1 | -1): string[] {
 const EVENT_COLUMNS: { label: () => string; lines: (sheet: Sheet) => string[] }[] = [
   { label: () => tr('Jours fériés'), lines: (s) => eventLines(s, 'holiday', false) },
   { label: () => tr('Congés payés'), lines: (s) => eventLines(s, 'vacation', false) },
+  { label: () => tr('Enfant malade avec justificatif'), lines: (s) => eventLines(s, 'child', false) },
   { label: () => tr('Congés sans solde'), lines: (s) => eventLines(s, 'unpaid', false) },
   { label: () => tr('Arrêt maladie'), lines: (s) => eventLines(s, 'sick', true) },
   { label: () => tr('Absences'), lines: (s) => eventLines(s, 'absence', false) },
@@ -142,7 +143,7 @@ export async function makeMonthlyExcel(sheets: Sheet[], monthLabel: string): Pro
     colorDiff(row.getCell(diffColumn + 1), s.diff)
   })
 
-  const widths = [24, 22, 14, 11, 14, 14, 10, 17, 17, 17, 17, 17, 17, 17, 17, 17, 12, 13]
+  const widths = [24, 22, 14, 11, 14, 14, 10, 17, 17, 19, 17, 17, 17, 17, 17, 17, 17, 12, 13]
   widths.forEach((w, i) => { sheet.getColumn(i + 1).width = w })
   sheet.views = [{ state: 'frozen', xSplit: 1, ySplit: 4, showGridLines: false }]
   sheet.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + sheets.length, column: headers.length } }

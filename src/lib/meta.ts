@@ -45,14 +45,20 @@ export const DENTIST_COLORS = [
   '#475569',
 ]
 
-export const ABSENCE_TYPES: AbsenceType[] = ['vacation', 'sick', 'unpaid', 'absence']
+export const ABSENCE_TYPES: AbsenceType[] = ['vacation', 'child', 'sick', 'unpaid', 'absence']
 
-export const STATUS_LABEL: Record<'holiday' | 'vacation' | 'unpaid' | 'school' | 'rest', string> = {
+/** Enfant malade avec justificatif : jours payés par an et par personne. */
+export const CHILD_SICK_DAYS_PER_YEAR = 3
+
+export const STATUS_LABEL: Record<'holiday' | 'vacation' | 'child' | 'unpaid' | 'school' | 'rest', string> = {
   get holiday() {
     return tr('Férié')
   },
   get vacation() {
     return tr('Congés payés')
+  },
+  get child() {
+    return tr('Enfant malade')
   },
   get unpaid() {
     return tr('Congé sans solde')
@@ -116,6 +122,18 @@ export const INCIDENT_META: Record<IncidentType, IncidentMeta> = {
     kind: 'absence',
     get hint() {
       return tr('Déduits des heures travaillées mais rémunérés.')
+    },
+  },
+  child: {
+    get label() {
+      return tr('Enfant malade avec justificatif')
+    },
+    get short() {
+      return tr('Enfant malade')
+    },
+    kind: 'absence',
+    get hint() {
+      return tr('Rémunéré, avec justificatif : 3 jours par an au total. Ne compte pas comme une absence.')
     },
   },
   unpaid: {
@@ -206,6 +224,7 @@ export const INCIDENT_META: Record<IncidentType, IncidentMeta> = {
 
 export const INCIDENT_ORDER: IncidentType[] = [
   'vacation',
+  'child',
   'unpaid',
   'sick',
   'absence',

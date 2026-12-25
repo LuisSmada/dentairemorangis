@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { AppState, Incident, IncidentType } from '../types'
-import { INCIDENT_META, INCIDENT_ORDER } from '../lib/meta'
+import { CHILD_SICK_DAYS_PER_YEAR, INCIDENT_META, INCIDENT_ORDER } from '../lib/meta'
+import { yearAbsence } from '../lib/calc'
 import { fmtMin, parseDuration, toMin } from '../lib/time'
 import { uid } from '../lib/ops'
 import { Modal } from './ui'
@@ -118,6 +119,15 @@ export function IncidentForm({
             ))}
           </select>
           <small>{INCIDENT_META[type].hint}</small>
+          {type === 'child' && assistantId && (() => {
+            const year = Number((startDate || new Date().toISOString().slice(0, 10)).slice(0, 4))
+            const used = yearAbsence(state, assistantId, 'child', year).days
+            return (
+              <small className={used > CHILD_SICK_DAYS_PER_YEAR ? 'neg' : undefined}>
+                {tr('Jours déjà enregistrés en {year} : {used} sur {max}', { year, used, max: CHILD_SICK_DAYS_PER_YEAR })}
+              </small>
+            )
+          })()}
         </label>
         {hasAbsenceMode && (
           <fieldset>

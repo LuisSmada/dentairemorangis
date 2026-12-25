@@ -8,6 +8,8 @@ export interface Totals {
   planned: number
   festivo: number
   vacation: number
+  /** Enfant malade avec justificatif : jours payés (3 par an) */
+  child: number
   unpaid: number
   sick: number
   absence: number
@@ -25,6 +27,7 @@ export const emptyTotals = (): Totals => ({
   planned: 0,
   festivo: 0,
   vacation: 0,
+  child: 0,
   unpaid: 0,
   sick: 0,
   absence: 0,
@@ -149,7 +152,7 @@ export function holidayOn(state: AppState, date: string): Holiday | undefined {
   )
 }
 
-export type DayStatus = 'holiday' | 'vacation' | 'unpaid' | 'school' | 'rest'
+export type DayStatus = 'holiday' | 'vacation' | 'child' | 'unpaid' | 'school' | 'rest'
 
 /** Día de escuela (alternance): sin turno y con ese día marcado en la ficha de la persona. */
 export function isSchoolDay(state: AppState, assistantId: string, date: string): boolean {
@@ -165,7 +168,7 @@ export function dayStatus(state: AppState, assistantId: string, date: string): D
   const hasShift = effectiveShifts(state, date).some((s) => s.assistantId === assistantId)
   const school = isSchoolDay(state, assistantId, date)
   const incs = incidentsOn(state, assistantId, date)
-  for (const type of ['vacation', 'unpaid'] as const) {
+  for (const type of ['vacation', 'child', 'unpaid'] as const) {
     // En rangos largos no se pintan los días sin turno (p. ej. fines de semana)
     if (incs.some((i) => i.type === type && (hasShift || school || i.startDate === i.endDate))) return type
   }
@@ -214,7 +217,7 @@ export function calcDay(state: AppState, assistantId: string, date: string): Tot
   t.extra = sum('extra')
 
   t.worked = remaining - t.late - t.less + t.recovered + t.extra
-  t.paid = t.worked + t.festivo + t.vacation
+  t.paid = t.worked + t.festivo + t.vacation + t.child
   return t
 }
 

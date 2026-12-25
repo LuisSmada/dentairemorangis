@@ -6,6 +6,7 @@ import { tr } from '../i18n'
 
 const BADGE: Record<LogKind, string> = {
   vacation: 'inc-vacation',
+  child: 'inc-child',
   unpaid: 'inc-unpaid',
   sick: 'inc-sick',
   absence: 'inc-absence',

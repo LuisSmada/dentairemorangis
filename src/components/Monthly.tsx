@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { AppState, Update } from '../types'
-import { INCIDENT_META, SCHOOL_HOURS_TEXT, STATUS_LABEL, WEEKDAYS, assistantColor, personRoleLabel } from '../lib/meta'
+import { CHILD_SICK_DAYS_PER_YEAR, INCIDENT_META, SCHOOL_HOURS_TEXT, STATUS_LABEL, WEEKDAYS, assistantColor, personRoleLabel } from '../lib/meta'
+import { yearAbsence } from '../lib/calc'
 import { download, downloadBlob } from '../lib/export'
 import { formatCompact, formatShort, fromIso, today } from '../lib/dates'
 import { fmtMin, fmtOrDash, timeRange } from '../lib/time'
@@ -29,9 +30,10 @@ import { tr, locale } from '../i18n'
 const dayShort = (date: string) =>
   `${WEEKDAYS[(fromIso(date).getDay() + 6) % 7].slice(0, 3)} ${fromIso(date).getDate()}`
 
-const absenceLabel = (type: 'vacation' | 'unpaid' | 'sick' | 'absence') =>
+const absenceLabel = (type: 'vacation' | 'child' | 'unpaid' | 'sick' | 'absence') =>
   ({
     vacation: tr('Congés payés'),
+    child: tr('Enfant malade avec justificatif'),
     unpaid: tr('Congé sans solde'),
     sick: tr('Arrêt maladie'),
     absence: tr('Absence'),
@@ -49,7 +51,7 @@ const ZOOM_MIN = 50
 const ZOOM_MAX = 200
 const ZOOM_STEP = 10
 
-function SummaryIncidentCell({ sheet, kind, minutes }: { sheet: Sheet; kind: SummaryDateKind; minutes: number }) {
+function SummaryIncidentCell({ sheet, kind, minutes, yearDays }: { sheet: Sheet; kind: SummaryDateKind; minutes: number; yearDays?: number }) {
   const entries = summaryEntries(sheet, kind)
   return (
     <td className="num">
@@ -57,6 +59,11 @@ function SummaryIncidentCell({ sheet, kind, minutes }: { sheet: Sheet; kind: Sum
       {entries.map((e) => (
         <div className="sub" key={e.date}>{formatShort(e.date)}{e.minutes !== null && ` · ${fmtMin(e.minutes)}`}</div>
       ))}
+      {yearDays !== undefined && yearDays > 0 && (
+        <div className={`sub ${yearDays > CHILD_SICK_DAYS_PER_YEAR ? 'neg' : ''}`}>
+          {tr('{used} jour(s) sur {max} cette année', { used: yearDays, max: CHILD_SICK_DAYS_PER_YEAR })}
+        </div>
+      )}
     </td>
   )
 }
@@ -248,6 +255,7 @@ export function Monthly({ state, update, readOnly = false }: { state: AppState; 
                   <th>{tr('Pass Navigo')}</th>
                   <th>{tr('Fériés')}</th>
                   <th>{tr('Congés payés')}</th>
+                  <th>{tr('Enfant malade avec justificatif')}</th>
                   <th>{tr('Sans solde')}</th>
                   <th>{tr('Arrêt maladie')}</th>
                   <th>{tr('Absences')}</th>
@@ -274,6 +282,7 @@ export function Monthly({ state, update, readOnly = false }: { state: AppState; 
                     <td className={`num ${s.person.navigoPass ? 'strong' : ''}`}>{s.person.navigoPass ? tr('Oui') : tr('Non')}</td>
                     <SummaryIncidentCell sheet={s} kind="holiday" minutes={s.totals.festivo} />
                     <SummaryIncidentCell sheet={s} kind="vacation" minutes={s.totals.vacation} />
+                    <SummaryIncidentCell sheet={s} kind="child" minutes={s.totals.child} yearDays={yearAbsence(state, s.person.id, 'child', Number(month.slice(0, 4))).days} />
                     <SummaryIncidentCell sheet={s} kind="unpaid" minutes={s.totals.unpaid} />
                     <SummaryIncidentCell sheet={s} kind="sick" minutes={s.totals.sick} />
                     <SummaryIncidentCell sheet={s} kind="absence" minutes={s.totals.absence} />
@@ -350,6 +359,7 @@ function SheetCard({
     [tr('Heures réalisées'), t.worked],
     [tr('Jours fériés'), t.festivo],
     [tr('Congés payés'), t.vacation],
+    [tr('Enfant malade avec justificatif'), t.child],
     [tr('Congé sans solde'), t.unpaid],
     [tr('Arrêt maladie'), t.sick],
     [tr('Absences'), t.absence],

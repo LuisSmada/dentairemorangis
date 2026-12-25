@@ -69,6 +69,9 @@ export function Salary({ state }: { state: AppState }) {
                 <div className="kpi"><span>{tr('Contrat du mois')}</span><strong>{formatMonthlyHours(sheet.contractMinutes)}</strong></div>
                 <div className="kpi"><span>{tr('Heures réalisées')}</span><strong>{fmtMin(sheet.totals.worked)}</strong></div>
                 <div className="kpi"><span>{tr('Fériés et congés payés')}</span><strong>{fmtMin(sheet.totals.festivo + sheet.totals.vacation)}</strong></div>
+                {sheet.totals.child > 0 && (
+                  <div className="kpi"><span>{tr('Enfant malade avec justificatif')}</span><strong>{fmtMin(sheet.totals.child)}</strong></div>
+                )}
                 <div className="kpi"><span>{tr('Congés sans solde')}</span><strong>{fmtMin(sheet.totals.unpaid)}</strong></div>
                 <div className={`kpi ${sheet.diff > 0 ? 'pos' : sheet.diff < 0 ? 'neg' : ''}`}>
                   <span>{tr('Écart au contrat')}</span><strong>{formatMonthlyHours(sheet.diff, true)}</strong>

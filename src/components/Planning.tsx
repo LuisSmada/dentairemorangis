@@ -213,12 +213,12 @@ export function Planning({ state, update, excelBusy, onExportExcel, onImportExce
                   if (a.role === 'secretary' || !list.some((s) => s.assistantId === a.id && !s.school)) return false
                   if (!date) return true
                   const status = dayStatus(state, a.id, date)
-                  if (status === 'holiday' || status === 'vacation') return false
+                  if (status === 'holiday' || status === 'vacation' || status === 'child') return false
                   const incidents = incidentsOn(state, a.id, date)
                   if (incidents.some((i) => i.type === 'sick')) return false
                   if (status === 'unpaid' || incidents.some((i) => i.type === 'absence')) {
                     const totals = calcDay(state, a.id, date)
-                    return totals.planned > totals.vacation + totals.unpaid + totals.absence
+                    return totals.planned > totals.vacation + totals.child + totals.unpaid + totals.absence
                   }
                   return true
                 }).length
@@ -287,7 +287,7 @@ export function Planning({ state, update, excelBusy, onExportExcel, onImportExce
                               ? 'rest'
                               : null
                       const incs = (date ? incidentsOn(state, a.id, date) : []).filter(
-                        (i) => !(status && (i.type === 'vacation' || i.type === 'unpaid')),
+                        (i) => !(status && (i.type === 'vacation' || i.type === 'child' || i.type === 'unpaid')),
                       )
                       const unpaidTotals = date && status === 'unpaid' ? calcDay(state, a.id, date) : null
                       const absenceTotals = date && incs.some((i) => i.type === 'absence') ? calcDay(state, a.id, date) : null

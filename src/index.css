@@ -185,6 +185,7 @@ table.lines tbody tr:nth-child(even) td { background: #fafbfc; }
 .badge.custom { background: var(--accent-bg); color: var(--accent); }
 .inc-vacation { background: #dbeafe; color: #1e40af; margin-left: 0; }
 .inc-unpaid { background: #ede9fe; color: #6b21a8; margin-left: 0; }
+.inc-child { background: #ccfbf1; color: #115e59; margin-left: 0; }
 .inc-sick { background: #fee2e2; color: #991b1b; margin-left: 0; }
 .inc-absence { background: #fef3c7; color: #92400e; margin-left: 0; }
 .inc-late { background: #ffedd5; color: #9a3412; margin-left: 0; }
@@ -211,6 +212,7 @@ table.lines tbody tr:nth-child(even) td { background: #fafbfc; }
 .slot.st-holiday { background: #fdba74; }
 .slot.st-vacation { background: #86efac; }
 .slot.st-unpaid { background: #c4b5fd; }
+.slot.st-child { background: #5eead4; }
 .slot.st-school { background: #bae6fd; }
 .slot.st-rest { background: #ead2d8; }
 .slot[class*='st-'] { vertical-align: middle; text-align: center; }
@@ -220,6 +222,7 @@ table.lines tbody tr:nth-child(even) td { background: #fafbfc; }
 .st-holiday .status-label { color: #9a3412; }
 .st-vacation .status-label { color: #166534; }
 .st-unpaid .status-label { color: #5b21b6; }
+.st-child .status-label { color: #115e59; }
 .st-school .status-label { color: #075985; }
 .st-rest .status-label { color: #7a2438; }
 .dentists-cell { font-size: 13px; white-space: nowrap; color: #334155; vertical-align: middle; }

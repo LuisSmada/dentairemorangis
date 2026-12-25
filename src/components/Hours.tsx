@@ -122,14 +122,16 @@ export function Hours({ state, update, readOnly = false }: { state: AppState; up
                           ? shiftsMinutes(fixed)
                           : a.schoolDays?.includes(i) ? SCHOOL_MINUTES : 0
                         const incs = incidentsOn(state, a.id, date).filter(
-                          (i) => !(status && (i.type === 'vacation' || i.type === 'unpaid')),
+                          (i) => !(status && (i.type === 'vacation' || i.type === 'child' || i.type === 'unpaid')),
                         )
                         const statusHours =
                           status === 'holiday'
                             ? t.festivo
                             : status === 'vacation'
                               ? t.vacation
-                              : status === 'unpaid'
+                              : status === 'child'
+                                ? t.child
+                                : status === 'unpaid'
                                 ? t.unpaid
                                 : status === 'school'
                                   ? t.worked
@@ -223,6 +225,7 @@ export function Hours({ state, update, readOnly = false }: { state: AppState; up
                   <th>{tr('Réalisées')}</th>
                   <th>{tr('Férié')}</th>
                   <th>{tr('Congés payés')}</th>
+                  <th>{tr('Enfant malade')}</th>
                   <th>{tr('Sans solde')}</th>
                   <th>{tr('Arrêt maladie')}</th>
                   <th>{tr('Absence')}</th>
@@ -247,6 +250,7 @@ export function Hours({ state, update, readOnly = false }: { state: AppState; up
                       <td className="num strong">{fmtOrDash(t.worked)}</td>
                       <td className="num">{fmtOrDash(t.festivo)}</td>
                       <td className="num">{fmtOrDash(t.vacation)}</td>
+                      <td className="num">{fmtOrDash(t.child)}</td>
                       <td className="num">{fmtOrDash(t.unpaid)}</td>
                       <td className="num">{fmtOrDash(t.sick)}</td>
                       <td className="num">{fmtOrDash(t.absence)}</td>
@@ -267,6 +271,7 @@ export function Hours({ state, update, readOnly = false }: { state: AppState; up
                   <td className="num">{fmtOrDash(grand.worked)}</td>
                   <td className="num">{fmtOrDash(grand.festivo)}</td>
                   <td className="num">{fmtOrDash(grand.vacation)}</td>
+                  <td className="num">{fmtOrDash(grand.child)}</td>
                   <td className="num">{fmtOrDash(grand.unpaid)}</td>
                   <td className="num">{fmtOrDash(grand.sick)}</td>
                   <td className="num">{fmtOrDash(grand.absence)}</td>
@@ -289,7 +294,7 @@ export function Hours({ state, update, readOnly = false }: { state: AppState; up
         <strong>{tr('Heures réalisées')}</strong>{' '}
         {tr('= prévues − férié − absences − retards − heures en moins + heures récupérées + heures en plus.')}{' '}
         <strong>{tr('Écart contrat')}</strong>{' '}
-        {tr('= réalisées + férié + congés payés − heures du contrat. Le « + » de chaque case ajoute un incident ce jour-là.')}
+        {tr('= réalisées + férié + congés payés + enfant malade − heures du contrat. Le « + » de chaque case ajoute un incident ce jour-là.')}
         {' '}{tr('Couleur du total : comparaison au contrat, en incluant les congés payés et les jours fériés.')}
         {' '}{tr("Couleur par jour : comparaison aux horaires fixes actuels.")}
       </p>

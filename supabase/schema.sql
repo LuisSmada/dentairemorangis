@@ -47,7 +47,7 @@ create table public.custom_days (day date primary key);
 create table public.incidents (
   id text primary key,
   assistant_id text not null references public.assistants (id) on delete cascade,
-  type text not null check (type in ('late', 'less', 'extra', 'recovered', 'vacation', 'unpaid', 'sick', 'absence')),
+  type text not null check (type in ('late', 'less', 'extra', 'recovered', 'vacation', 'child', 'unpaid', 'sick', 'absence')),
   start_date date not null,
   end_date date not null,
   minutes integer,

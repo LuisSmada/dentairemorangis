@@ -92,6 +92,37 @@ const PATCHES: { id: string; apply: (s: AppState) => AppState | null }[] = [
       }
     },
   },
+  {
+    id: 'corina-fin-contrat-2026-12-31',
+    apply: (s) => {
+      const matches = s.assistants.filter((a) => plain(a.name).includes('corina'))
+      if (matches.length !== 1) return null
+      const corina = matches[0]
+      const lastDay = '2026-12-31'
+      const after = (date: string) => date > lastDay
+      const days = Object.fromEntries(
+        Object.entries(s.days).map(([date, shifts]) => [
+          date,
+          after(date) ? shifts.filter((x) => x.assistantId !== corina.id) : shifts,
+        ]),
+      )
+      const restDays = Object.fromEntries(
+        Object.entries(s.restDays ?? {}).map(([date, ids]) => [date, after(date) ? ids.filter((id) => id !== corina.id) : ids]),
+      )
+      const weekPeople = Object.fromEntries(
+        Object.entries(s.weekPeople ?? {}).map(([monday, ids]) => [monday, after(monday) ? ids.filter((id) => id !== corina.id) : ids]),
+      )
+      return {
+        ...s,
+        days,
+        restDays,
+        weekPeople,
+        assistants: s.assistants.map((a) =>
+          a.id === corina.id && (!a.contractEnd || a.contractEnd > lastDay) ? { ...a, contractEnd: lastDay } : a,
+        ),
+      }
+    },
+  },
 ]
 
 const FULL_NAMES = [
