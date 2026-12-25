@@ -6,6 +6,7 @@ import { contractActive } from '../lib/calc'
 import { fmtMin } from '../lib/time'
 import { assistantColor } from '../lib/meta'
 import { IncidentForm } from './IncidentForm'
+import { useCodeGate } from './CodeGate'
 import { tr, locale } from '../i18n'
 
 const monthStartOf = (ym: string) => `${ym}-01`
@@ -23,6 +24,7 @@ type Editing = { incident: Incident | null; defaults?: { assistantId?: string; d
 export function Delays({ state, update }: { state: AppState; update: Update }) {
   const [month, setMonth] = useState(() => today().slice(0, 7))
   const [editing, setEditing] = useState<Editing | null>(null)
+  const { guard, gate } = useCodeGate()
 
   const from = monthStartOf(month)
   const to = monthEndOf(month)
@@ -211,7 +213,7 @@ export function Delays({ state, update }: { state: AppState; update: Update }) {
                       className="btn small"
                       onClick={() => {
                         if (confirm(tr('Supprimer cet enregistrement ?')))
-                          update((s) => ({ ...s, incidents: s.incidents.filter((x) => x.id !== i.id) }))
+                          guard(() => update((s) => ({ ...s, incidents: s.incidents.filter((x) => x.id !== i.id) })))
                       }}
                     >
                       {tr('Supprimer')}
@@ -241,6 +243,7 @@ export function Delays({ state, update }: { state: AppState; update: Update }) {
           }}
         />
       )}
+      {gate}
     </section>
   )
 }

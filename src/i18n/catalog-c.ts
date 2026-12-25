@@ -1,4 +1,8 @@
 export const es: Record<string, string> = {
+  'Code requis': 'Código requerido',
+  'Saisissez le code pour modifier': 'Introduce el código para modificar',
+  'Code incorrect.': 'Código incorrecto.',
+  'Valider': 'Confirmar',
   'Enfant malade': 'Niño enfermo',
   'Enfant malade avec justificatif': 'Niño enfermo con justificante',
   'Enfant malade {year}': 'Niño enfermo {year}',
@@ -336,6 +340,10 @@ export const es: Record<string, string> = {
 }
 
 export const en: Record<string, string> = {
+  'Code requis': 'Code required',
+  'Saisissez le code pour modifier': 'Enter the code to make changes',
+  'Code incorrect.': 'Incorrect code.',
+  'Valider': 'Confirm',
   'Enfant malade': 'Sick child',
   'Enfant malade avec justificatif': 'Sick child (with certificate)',
   'Enfant malade {year}': 'Sick child {year}',

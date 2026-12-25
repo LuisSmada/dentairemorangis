@@ -11,6 +11,7 @@ import { tr, locale } from '../i18n'
 import { orderedAssistants } from '../lib/order'
 import { plain } from '../lib/schedules'
 import { IncidentForm } from './IncidentForm'
+import { useCodeGate } from './CodeGate'
 
 interface Slot {
   key: string
@@ -47,6 +48,7 @@ export function Planning({ state, update, excelBusy, onExportExcel, onImportExce
   onImportExcel: () => void
 }) {
   const [mode, setMode] = useState<'week' | 'template'>('week')
+  const { guard, gate } = useCodeGate()
   const [monday, setMonday] = useState(() => mondayOf(today()))
   const [showWeekend, setShowWeekend] = useState(false)
   const [addingPerson, setAddingPerson] = useState(false)
@@ -553,7 +555,7 @@ export function Planning({ state, update, excelBusy, onExportExcel, onImportExce
                     }}>{tr('Modifier')}</button>
                     <button type="button" className="btn small" onClick={() => {
                       if (confirm(tr('Supprimer tout cet incident, du {start} au {end} ?', { start: incident.startDate, end: incident.endDate })))
-                        update((s) => ({ ...s, incidents: s.incidents.filter((item) => item.id !== incident.id) }))
+                        guard(() => update((s) => ({ ...s, incidents: s.incidents.filter((item) => item.id !== incident.id) })))
                     }}>{tr('Supprimer')}</button>
                   </div>
                 </div>
@@ -584,6 +586,7 @@ export function Planning({ state, update, excelBusy, onExportExcel, onImportExce
           }}
         />
       )}
+      {gate}
     </section>
   )
 }
@@ -616,6 +619,7 @@ function ShiftForm({
   const [breakMin, setBreakMin] = useState(String(shift?.breakMin ?? 60))
   const [selected, setSelected] = useState<string[]>([initialSlotKey])
   const [error, setError] = useState('')
+  const { guard, gate } = useCodeGate()
 
   const toggle = (key: string) =>
     setSelected((cur) => (cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key]))
@@ -655,18 +659,20 @@ function ShiftForm({
         )
     }
 
-    onSave(
-      {
-        id: shift?.id ?? uid(),
-        assistantId,
-        dentistId: school ? null : dentistId || null,
-        start,
-        end,
-        breakMin: brk,
-        label: school || dentistId ? undefined : label.trim() || undefined,
-        school: school || undefined,
-      },
-      chosen.map((s) => s.target),
+    guard(() =>
+      onSave(
+        {
+          id: shift?.id ?? uid(),
+          assistantId,
+          dentistId: school ? null : dentistId || null,
+          start,
+          end,
+          breakMin: brk,
+          label: school || dentistId ? undefined : label.trim() || undefined,
+          school: school || undefined,
+        },
+        chosen.map((s) => s.target),
+      ),
     )
   }
 
@@ -763,6 +769,7 @@ function ShiftForm({
           </button>
         </div>
       </form>
+      {gate}
     </Modal>
   )
 }

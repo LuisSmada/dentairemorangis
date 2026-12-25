@@ -14,6 +14,7 @@ import { emptyState } from './lib/ops'
 import { download, downloadBlob } from './lib/export'
 import { today } from './lib/dates'
 import { LangSwitch } from './components/LangSwitch'
+import { useCodeGate } from './components/CodeGate'
 import { tr, useLang } from './i18n'
 import type { AppState } from './types'
 
@@ -87,6 +88,7 @@ function Authenticated({ email }: { email: string }) {
       state={remote.state}
       setState={remote.setState}
       save={remote.save}
+      saveError={remote.saveError}
       saveNow={remote.retrySave}
       email={email}
       readOnly={remote.role === 'accountant'}
@@ -98,6 +100,7 @@ function Workspace({
   state,
   setState,
   save,
+  saveError,
   saveNow,
   email,
   readOnly,
@@ -105,6 +108,7 @@ function Workspace({
   state: AppState
   setState: Dispatch<SetStateAction<AppState>>
   save: SaveStatus
+  saveError: string
   saveNow: () => Promise<boolean>
   email: string
   readOnly: boolean
@@ -114,6 +118,7 @@ function Workspace({
   const fileRef = useRef<HTMLInputElement>(null)
   const excelRef = useRef<HTMLInputElement>(null)
   const [excelBusy, setExcelBusy] = useState(false)
+  const { guard, gate } = useCodeGate()
   const isEmpty = state.assistants.length === 0 && state.dentists.length === 0
 
   const logout = async () => {
@@ -126,7 +131,7 @@ function Workspace({
     try {
       const data = JSON.parse(await file.text())
       if (typeof data !== 'object' || !data || !('assistants' in data)) throw new Error()
-      if (confirm(tr('Cela remplacera toutes les données actuelles. Continuer ?'))) setState(normalize(data))
+      if (confirm(tr('Cela remplacera toutes les données actuelles. Continuer ?'))) guard(() => setState(normalize(data)))
     } catch {
       alert(tr("Le fichier n'est pas une sauvegarde valide."))
     }
@@ -158,8 +163,10 @@ function Workspace({
         return
       }
       if (!confirm(tr("La restauration remplacera toutes les données actuelles par celles de cette sauvegarde. Continuer ?"))) return
-      setState(restored)
-      alert(tr('Sauvegarde Excel restaurée ; son enregistrement dans la base est en cours.'))
+      guard(() => {
+        setState(restored)
+        alert(tr('Sauvegarde Excel restaurée ; son enregistrement dans la base est en cours.'))
+      })
     } finally {
       setExcelBusy(false)
     }
@@ -183,6 +190,7 @@ function Workspace({
               )}
             </span>
           )}
+          {!readOnly && save === 'error' && saveError && <div className="note save-error">{saveError}</div>}
           <LangSwitch />
           <details className="menu">
             <summary className="btn">{tr('Données')} ▾</summary>
@@ -206,7 +214,7 @@ function Workspace({
               type="button"
               onClick={() => {
                 if (confirm(tr("Les données actuelles seront remplacées par des données d'exemple. Continuer ?")))
-                  setState(demoState())
+                  guard(() => setState(demoState()))
               }}
             >
               {tr("Charger des données d'exemple")}
@@ -215,7 +223,7 @@ function Workspace({
               type="button"
               className="danger"
               onClick={() => {
-                if (confirm(tr('Effacer TOUTES les données ? Cette action est irréversible.'))) setState(emptyState())
+                if (confirm(tr('Effacer TOUTES les données ? Cette action est irréversible.'))) guard(() => setState(emptyState()))
               }}
             >
               {tr('Tout effacer')}
@@ -268,7 +276,7 @@ function Workspace({
             {tr('Commencez par ajouter des dentistes et des assistantes dans')} <strong>{tr('Équipe')}</strong>,{' '}
             {tr("ou essayez l'application avec des données d'exemple.")}
           </span>
-          <button type="button" className="btn" onClick={() => setState(demoState())}>
+          <button type="button" className="btn" onClick={() => guard(() => setState(demoState()))}>
             {tr("Charger l'exemple")}
           </button>
         </div>
@@ -283,6 +291,7 @@ function Workspace({
         {tab === 'incidents' && <Incidents state={state} update={setState} />}
         {tab === 'team' && <Team state={state} update={setState} />}
       </main>
+      {gate}
     </div>
   )
 }

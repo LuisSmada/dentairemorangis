@@ -5,6 +5,7 @@ import { yearAbsence } from '../lib/calc'
 import { fmtMin, parseDuration, toMin } from '../lib/time'
 import { uid } from '../lib/ops'
 import { Modal } from './ui'
+import { useCodeGate } from './CodeGate'
 import { tr } from '../i18n'
 
 export function IncidentForm({
@@ -37,6 +38,7 @@ export function IncidentForm({
   const [durationEdited, setDurationEdited] = useState(incident?.minutes != null)
   const [note, setNote] = useState(incident?.note ?? '')
   const [error, setError] = useState('')
+  const { guard, gate } = useCodeGate()
 
   const isHours = INCIDENT_META[type].kind === 'hours'
   const hasAbsenceMode = type === 'unpaid' || type === 'absence'
@@ -71,18 +73,20 @@ export function IncidentForm({
       if (minutes !== null && minutes > toMin(absenceEndTime) - toMin(absenceStartTime))
         return setError(tr("La durée déduite ne peut pas dépasser l'intervalle de l'absence."))
     }
-    onSave({
-      id: incident?.id ?? uid(),
-      assistantId,
-      type,
-      startDate,
-      endDate: end,
-      minutes,
-      ...(type === 'absence' && absenceMode === 'partial' && absenceStartTime && absenceEndTime
-        ? { absenceStartTime, absenceEndTime }
-        : {}),
-      note: note.trim(),
-    })
+    guard(() =>
+      onSave({
+        id: incident?.id ?? uid(),
+        assistantId,
+        type,
+        startDate,
+        endDate: end,
+        minutes,
+        ...(type === 'absence' && absenceMode === 'partial' && absenceStartTime && absenceEndTime
+          ? { absenceStartTime, absenceEndTime }
+          : {}),
+        note: note.trim(),
+      }),
+    )
   }
 
   return (
@@ -206,6 +210,7 @@ export function IncidentForm({
           </button>
         </div>
       </form>
+      {gate}
     </Modal>
   )
 }

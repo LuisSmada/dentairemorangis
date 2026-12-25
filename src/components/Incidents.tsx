@@ -6,11 +6,13 @@ import { formatShort } from '../lib/dates'
 import { officialHolidays } from '../lib/calc'
 import { uid } from '../lib/ops'
 import { IncidentForm } from './IncidentForm'
+import { useCodeGate } from './CodeGate'
 import { IconTrash } from './ui'
 import { tr } from '../i18n'
 
 export function Incidents({ state, update }: { state: AppState; update: Update }) {
   const [editing, setEditing] = useState<Incident | 'new' | null>(null)
+  const { guard, gate } = useCodeGate()
   const [assistantFilter, setAssistantFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState<IncidentType | ''>('')
   const [holidayDate, setHolidayDate] = useState('')
@@ -106,7 +108,7 @@ export function Incidents({ state, update }: { state: AppState; update: Update }
                         className="btn small"
                         onClick={() => {
                           if (confirm(tr('Supprimer cet incident ?')))
-                            update((s) => ({ ...s, incidents: s.incidents.filter((x) => x.id !== i.id) }))
+                            guard(() => update((s) => ({ ...s, incidents: s.incidents.filter((x) => x.id !== i.id) })))
                         }}
                       >
                         {tr('Supprimer')}
@@ -196,6 +198,7 @@ export function Incidents({ state, update }: { state: AppState; update: Update }
           }}
         />
       )}
+      {gate}
     </section>
   )
 }

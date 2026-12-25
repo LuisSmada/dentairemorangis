@@ -5,6 +5,7 @@ import { fmtMin } from '../lib/time'
 import { formatShort } from '../lib/dates'
 import { removeAssistant, removeDentist, uid } from '../lib/ops'
 import { yearAbsence } from '../lib/calc'
+import { useCodeGate } from './CodeGate'
 import { IconEdit, IconTrash, Modal } from './ui'
 import { tr } from '../i18n'
 
@@ -212,13 +213,14 @@ function DentistForm({
 }) {
   const [name, setName] = useState(dentist?.name ?? '')
   const [color, setColor] = useState(dentist?.color ?? DENTIST_COLORS[index % DENTIST_COLORS.length])
+  const { guard, gate } = useCodeGate()
   return (
     <Modal title={dentist ? tr('Modifier le dentiste') : tr('Ajouter un dentiste')} onClose={onClose}>
       <form
         className="form"
         onSubmit={(e) => {
           e.preventDefault()
-          if (name.trim()) onSave({ id: dentist?.id ?? uid(), name: name.trim(), color })
+          if (name.trim()) guard(() => onSave({ id: dentist?.id ?? uid(), name: name.trim(), color }))
         }}
       >
         <label>
@@ -238,6 +240,7 @@ function DentistForm({
           </button>
         </div>
       </form>
+      {gate}
     </Modal>
   )
 }
@@ -271,13 +274,14 @@ function AssistantForm({
   )
   const set = <K extends keyof Assistant>(k: K, v: Assistant[K]) => setF((cur) => ({ ...cur, [k]: v }))
   const [error, setError] = useState('')
+  const { guard, gate } = useCodeGate()
 
   const submit = () => {
     if (!f.name.trim()) return setError(tr('Le nom est obligatoire.'))
     if (!(f.weeklyHours > 0)) return setError(tr('Indiquez les heures hebdomadaires du contrat.'))
     if (f.contractStart && f.contractEnd && f.contractEnd < f.contractStart)
       return setError(tr('La fin du contrat ne peut pas précéder le début.'))
-    onSave({ ...f, name: f.name.trim() })
+    guard(() => onSave({ ...f, name: f.name.trim() }))
   }
 
   return (
@@ -399,6 +403,7 @@ function AssistantForm({
           </button>
         </div>
       </form>
+      {gate}
     </Modal>
   )
 }

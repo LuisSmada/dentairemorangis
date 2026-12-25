@@ -223,6 +223,7 @@ export function useRemoteState() {
   const [role, setRole] = useState<Role>('owner')
   const readOnly = role !== 'owner'
   const [save, setSave] = useState<SaveStatus>('saved')
+  const [saveError, setSaveError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const synced = useRef<Rows | null>(null)
   const latest = useRef<AppState | null>(null)
@@ -272,9 +273,11 @@ export function useRemoteState() {
           synced.current = next
         } while (again.current)
         setSave('saved')
+        setSaveError('')
         return true
       } catch (error) {
         console.error('Supabase save failed', error)
+        setSaveError(error instanceof Error ? error.message : String(error))
         setSave('error')
         return false
       }
@@ -323,5 +326,5 @@ export function useRemoteState() {
     setAttempt((n) => n + 1)
   }, [])
 
-  return { state, setState, load, save, role, retryLoad, retrySave: flush }
+  return { state, setState, load, save, saveError, role, retryLoad, retrySave: flush }
 }

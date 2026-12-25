@@ -163,6 +163,7 @@ table.lines.auto th { white-space: nowrap; }
 .summary td.schedule-changes { min-width: 260px; text-align: left; }
 .schedule-change { margin-bottom: 6px; }
 .zoom-control { display: inline-flex; align-items: center; gap: 4px; }
+.save-error { max-width: 360px; color: #b3261e; font-size: 12px; overflow-wrap: anywhere; }
 .zoom-control .btn { padding: 7px 12px; min-width: 40px; }
 .zoom-control .zoom-value { min-width: 64px; font-variant-numeric: tabular-nums; }
 table.lines { table-layout: fixed; min-width: 640px; }
